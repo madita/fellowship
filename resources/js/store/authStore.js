@@ -75,7 +75,10 @@ export const useAuthStore = defineStore('auth', {
             this.clearState()
         },
 
-        async login({ email, password }) {
+        // Defaulted so a call with nothing lands on the server as a plain
+        // rejected login instead of throwing a destructuring TypeError
+        // that no caller's error handling can make sense of.
+        async login({ email, password } = {}) {
             const user = useUserStore()
 
             // Clear any existing state from previous user BEFORE logging in
@@ -132,15 +135,21 @@ export const useAuthStore = defineStore('auth', {
 
                 await web.post('/register', props)
 
-                // Update auth state
+                // Registering signs the new member in server-side, so ask
+                // who they are before claiming anything about them. Read
+                // in this order - state last - or a caller that routes on
+                // isVerified reads a guess instead of an answer.
+                await user.storeInfo()
+
                 this.updateState({
                     email: props.email,
                     isLoggedIn: true,
-                    isVerified: false // New registrations typically need verification
+                    isVerified: user.user?.email_verified_at != null
                 })
 
-                // Store user info (fresh from server)
-                await user.storeInfo()
+                resetSessionTimeoutState()
+
+                log.log('User registered:', user.user)
             } catch (error) {
                 this.clearState()
                 user.clearState()

@@ -188,7 +188,7 @@ export function useSettings() {
         gdpr_consent_text: '',
         right_to_be_forgotten_enabled: true,
         age_confirmation_required: false,
-        age_minimum: 13,
+        age_minimum: 18,
 
         // IRC
         irc_comic_chat_enabled: false,

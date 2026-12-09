@@ -51,22 +51,31 @@ class RegisterController extends Controller
     protected function validator(array $data)
     {
         $rules = [
+            // Nullable because the column is: the form offers a display
+            // name but does not insist on one
+            'name'     => ['nullable', 'string', 'max:255'],
             'username' => ['required', 'string', 'max:255'],
             'email'    => ['required', 'string', 'email', 'max:255', 'unique:users'],
             'password' => ['required', 'string', 'min:8', 'confirmed'],
         ];
 
-        // Check if age confirmation is required
-        $ageConfirmationRequired = Setting::get('age_confirmation_required', false);
-        if ($ageConfirmationRequired === 'true' || $ageConfirmationRequired === true || $ageConfirmationRequired === '1') {
-            $ageMinimum             = Setting::get('age_minimum', 18);
+        $messages = [];
+
+        // The age checkbox is only asked for when an admin turned it on,
+        // so the rule and the messages that name a minimum age both hang
+        // off that one setting. Naming an age the form never asked about
+        // would be nonsense, and reading the age into a message that may
+        // not be used left the variable undefined on every other signup.
+        if (filter_var(Setting::get('age_confirmation_required', false), FILTER_VALIDATE_BOOLEAN)) {
+            $ageMinimum = (int) Setting::get('age_minimum', 18);
+
             $rules['age_confirmed'] = ['required', 'accepted'];
+
+            $messages['age_confirmed.required'] = 'You must confirm your age to register.';
+            $messages['age_confirmed.accepted'] = "You must confirm that you are at least {$ageMinimum} years old.";
         }
 
-        return Validator::make($data, $rules, [
-            'age_confirmed.required' => 'You must confirm your age to register.',
-            'age_confirmed.accepted' => "You must confirm that you are at least {$ageMinimum} years old.",
-        ]);
+        return Validator::make($data, $rules, $messages);
     }
 
     /**
@@ -78,7 +87,7 @@ class RegisterController extends Controller
     protected function create(array $data)
     {
         $user = User::create([
-            'name'     => $data['name'],
+            'name'     => $data['name'] ?? null,
             'username' => $data['username'],
             'email'    => $data['email'],
             'password' => Hash::make($data['password']),

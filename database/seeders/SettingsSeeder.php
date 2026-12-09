@@ -153,7 +153,7 @@ class SettingsSeeder extends Seeder
             'data_retention_days'           => 365,
             'right_to_be_forgotten_enabled' => true,
             'age_confirmation_required'     => false,
-            'age_minimum'                   => 13,
+            'age_minimum'                   => 18,
 
             // ===== 12. Advanced / Developer Settings =====
             'environment'               => env('APP_ENV', 'production'),
