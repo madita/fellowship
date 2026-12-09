@@ -3350,9 +3350,9 @@ export default {
                 'rightToBeForgotten': 'Recht auf Vergessenwerden aktivieren (DSGVO)',
                 'rightToBeForgottenHint': 'Benutzern erlauben, Datenlöschung anzufordern',
                 'ageConfirmation': 'Altersbestätigung erforderlich',
-                'ageConfirmationHint': 'Benutzer müssen ihr Alter bestätigen',
+                'ageConfirmationHint': 'Fügt dem Registrierungsformular ein Kontrollkästchen hinzu. Standardmäßig aus.',
                 'minimumAge': 'Mindestalter',
-                'minimumAgeHint': 'Mindestalter zur Nutzung der Website'
+                'minimumAgeHint': 'Das Alter, das neue Mitglieder bestätigen'
             },
             'newsletter': {
                 'title': 'Newsletter',

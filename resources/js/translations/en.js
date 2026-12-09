@@ -3117,6 +3117,21 @@ export default {
                 'swNotRegistered': 'Service Worker is not registered yet. It will be registered on the production build.',
                 'swNotSupported': 'Service Workers are not supported in this browser.'
             },
+            'legal': {
+                'title': 'Legal & Compliance',
+                'description': 'Privacy, terms, and GDPR settings',
+                'cardTitle': 'Legal & Compliance',
+                'privacyPolicyUrl': 'Privacy Policy URL',
+                'termsUrl': 'Terms & Conditions URL',
+                'cookiePolicyUrl': 'Cookie Policy URL',
+                'urlHint': 'Relative path (/privacy-policy) or full URL (https://example.com/privacy)',
+                'rightToBeForgotten': 'Enable Right to be Forgotten (GDPR)',
+                'rightToBeForgottenHint': 'Allow users to request data deletion',
+                'ageConfirmation': 'Require Age Confirmation',
+                'ageConfirmationHint': 'Adds a checkbox to the sign-up form. Off by default.',
+                'minimumAge': 'Minimum Age',
+                'minimumAgeHint': 'The age new members confirm they have reached'
+            },
             'performanceCaching': 'Performance & Caching',
             'enableCaching': 'Enable Caching',
             'enableCachingHint': 'Enable application-wide caching',

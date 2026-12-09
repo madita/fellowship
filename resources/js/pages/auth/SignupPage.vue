@@ -269,20 +269,21 @@ const ageConfirmationRequired = computed(() => settingsStore.ageConfirmationRequ
 const ageMinimum = computed(() => settingsStore.ageMinimum)
 
 // Methods
-const signIn = async (credentials) => {
-    await authStore.signIn(credentials)
-}
-
 const register = async () => {
     try {
-        await axios.post('/register', user)
-
-        await signIn()
+        // The store's action, not a bare axios call: it fetches a fresh
+        // CSRF cookie first, posts through the configured instance, and
+        // then asks the server who the new member is. Registering already
+        // signs them in, so there is nothing left to sign in to here -
+        // the old code called signIn() with no credentials, which threw
+        // before it ever reached the router and reported a created
+        // account as a failed one.
+        await authStore.register(user)
 
         if (isVerified.value) {
-            router.replace({ name: 'dashboard' })
+            await router.replace({ name: 'dashboard' })
         } else {
-            router.replace({ name: 'auth-verify-email' })
+            await router.replace({ name: 'auth-verify-email' })
         }
     } catch (error) {
         if (error.response?.data?.errors) {
@@ -312,8 +313,20 @@ const register = async () => {
                 errorAgeConfirmation.value = true
                 errorAgeConfirmationMessage.value = errors.age_confirmed[0]
             }
+
+            // A rule on a field this form does not paint an error onto
+            // would otherwise be refused in silence
+            const shown = ['name', 'username', 'email', 'password', 'age_confirmed']
+            const unshown = Object.keys(errors).filter(field => !shown.includes(field))
+
+            if (unshown.length) {
+                await dialog.error(errors[unshown[0]][0])
+            }
         } else {
-            // Not a validation problem of the form (server / network error)
+            // Not a validation problem of the form (server / network error).
+            // Log it too: requestError prefers the friendly fallback, so
+            // the real cause would otherwise leave no trace at all.
+            console.error('Registration failed:', error)
             await dialog.requestError(error, t('register.failed'))
         }
     } finally {
