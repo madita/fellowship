@@ -66,64 +66,188 @@
         </page-header>
 
         <v-container fluid>
-        <!-- An import keeps running while this page is closed, so after a
-             reload this banner is what says so. It sits above the tabs'
-             content on purpose: the run view is only one of four tabs. -->
-        <v-alert
-            v-if="currentBatchId && isRunning"
-            :type="runStalled ? 'warning' : 'info'"
+        <!-- Everything about the run: its state, its steps and its output,
+             above the tabs so it is on screen whichever tab you are on.
+             An import is started on the Mappings tab, so reporting it only
+             on the Runs tab meant leaving the list you start the next import
+             from, and coming back to it for every single one. It opens the
+             moment a run starts, before the first poll has anything to show,
+             and after a reload it is what says an import is still going. -->
+        <v-card
+            v-if="currentBatchId"
+            ref="runPanelRef"
+            :color="runPanelColor"
             variant="tonal"
-            border="start"
             class="mb-4"
         >
-            <div class="d-flex flex-wrap align-center ga-3">
-                <v-progress-circular v-if="!runStalled" indeterminate size="22" width="2" />
+            <v-card-title class="d-flex flex-wrap align-center ga-3 py-3">
+                <!-- Spin only while the run is really writing: a spinner on a
+                     dead run is what made a stopped import look alive. -->
+                <v-progress-circular
+                    v-if="runBlocksControls || batchStarting"
+                    indeterminate
+                    size="22"
+                    width="2"
+                />
+                <v-icon v-else :icon="runPanelIcon" />
                 <div class="flex-grow-1" style="min-width: 220px;">
-                    <div class="text-subtitle-2">
-                        {{ runStalled ? $t('migrationDashboard.stalledTitle') : $t('migrationDashboard.runningTitle') }}
-                    </div>
-                    <div class="text-body-2">{{ runningLine }}</div>
-                    <div v-if="runProgress.currentItem && !runStalled" class="text-caption text-medium-emphasis">
+                    <div class="text-subtitle-2">{{ runPanelTitle }}</div>
+                    <div class="text-body-2 text-medium-emphasis">{{ runPanelLine }}</div>
+                    <div v-if="runProgress.currentItem && runBlocksControls" class="text-caption text-medium-emphasis">
                         {{ $t('migrationDashboard.runningItem', { item: runProgress.currentItem }) }}
-                    </div>
-                    <div v-if="runStalled" class="text-body-2 mt-1">
-                        {{ $t('migrationDashboard.stalledText', { count: runStalledMinutes }) }}
-                    </div>
-                    <div v-else class="text-caption text-medium-emphasis">
-                        {{ $t('migrationDashboard.runningKeepOpen') }}
                     </div>
                 </div>
                 <div class="d-flex align-center ga-2">
                     <v-btn
-                        v-if="tab !== 'runs'"
+                        v-if="isRunning"
                         size="small"
-                        variant="tonal"
-                        append-icon="mdi-arrow-right"
-                        @click="tab = 'runs'"
-                    >
-                        {{ $t('migrationDashboard.runningOpen') }}
-                    </v-btn>
-                    <v-btn
-                        size="small"
-                        color="error"
+                        :color="runStalled ? 'warning' : 'error'"
                         variant="text"
                         :loading="cancelling"
                         :disabled="cancelling"
                         @click="cancelBatch"
                     >
-                        {{ $t('common.cancel') }}
+                        {{ runStalled ? $t('migrationDashboard.markStopped') : $t('common.cancel') }}
+                    </v-btn>
+                    <!-- A finished run stays up until it is cleared: the result
+                         is the reason you were watching. -->
+                    <v-btn
+                        v-else-if="!batchStarting"
+                        size="small"
+                        variant="text"
+                        @click="dismissRun"
+                    >
+                        {{ $t('migrationDashboard.runDismiss') }}
+                    </v-btn>
+                    <v-btn
+                        size="small"
+                        variant="text"
+                        :prepend-icon="runPanelOpen ? 'mdi-chevron-up' : 'mdi-chevron-down'"
+                        @click="toggleRunPanel"
+                    >
+                        {{ runPanelOpen ? $t('common.hide') : $t('common.show') }}
                     </v-btn>
                 </div>
-            </div>
+            </v-card-title>
             <v-progress-linear
                 v-if="runProgress.percentage !== null"
                 :model-value="runProgress.percentage"
                 :color="runStalled ? 'warning' : 'primary'"
                 height="6"
-                rounded
-                class="mt-3"
             />
-        </v-alert>
+            <v-expand-transition>
+                <div v-show="runPanelOpen">
+                    <v-card-text>
+                        <v-alert v-if="runStalled" type="warning" variant="tonal" density="compact" class="mb-3">
+                            {{ $t('migrationDashboard.stalledText', { count: runStalledMinutes }) }}
+                        </v-alert>
+                        <v-row>
+                            <v-col cols="12" md="5">
+                                <div v-if="batchStatus" class="text-body-2 mb-1">
+                                    {{ $t('migrationDashboard.progressStatus', { completed: batchStatus?.summary?.completed || 0, total: batchStatus?.summary?.total || 0 }) }}
+                                    <span v-if="batchStatus?.summary?.failed" class="text-error">
+                                        ({{ $t('migrationDashboard.failedCount', { count: batchStatus.summary.failed }) }})
+                                    </span>
+                                </div>
+                                <v-list density="compact" class="bg-transparent">
+                                    <v-list-item
+                                        v-for="migration in batchStatus?.migrations || []"
+                                        :key="migration.key"
+                                        :class="{ 'migration-row--running': migration.status === 'running' && !runStalled }"
+                                    >
+                                        <template #prepend>
+                                            <v-icon
+                                                :icon="rowStatusIcon(migration)"
+                                                :color="rowStatusColor(migration)"
+                                                size="small"
+                                            />
+                                        </template>
+                                        <v-list-item-title class="text-body-2">
+                                            {{ migration.name }}
+                                            <span v-if="migration.status === 'running' && migration.currentItem" class="text-caption text-medium-emphasis">
+                                                - {{ migration.currentItem }}
+                                            </span>
+                                        </v-list-item-title>
+                                        <!-- Why a step failed, next to the step that
+                                             failed. The reason used to be readable
+                                             only in the output, on another tab. -->
+                                        <v-list-item-subtitle v-if="migration.lastError" class="text-error run-error">
+                                            {{ migration.lastError }}
+                                        </v-list-item-subtitle>
+                                        <template #append>
+                                            <div class="d-flex align-center ga-2">
+                                                <span v-if="migration.total > 0" class="text-caption">
+                                                    {{ migration.processed }}/{{ migration.total }}
+                                                </span>
+                                                <v-progress-linear
+                                                    v-if="migration.status === 'running'"
+                                                    :model-value="migration.percentage"
+                                                    :color="runStalled ? 'warning' : 'primary'"
+                                                    style="width: 60px;"
+                                                    height="6"
+                                                    rounded
+                                                />
+                                            </div>
+                                        </template>
+                                    </v-list-item>
+                                </v-list>
+                                <div v-if="isRunning" class="text-caption text-medium-emphasis">
+                                    {{ $t('migrationDashboard.runningKeepOpen') }}
+                                </div>
+                            </v-col>
+
+                            <v-col cols="12" md="7">
+                                <div class="d-flex align-center justify-space-between ga-2 mb-1">
+                                    <span class="text-subtitle-2 d-flex align-center">
+                                        <v-icon icon="mdi-console" size="small" class="mr-2" />
+                                        {{ $t('migrationDashboard.output') }}
+                                    </span>
+                                    <div class="d-flex align-center ga-2">
+                                        <v-select
+                                            v-if="batchStatus?.migrations?.length > 1"
+                                            v-model="selectedLogMigration"
+                                            :items="logMigrationOptions"
+                                            item-title="name"
+                                            item-value="key"
+                                            density="compact"
+                                            hide-details
+                                            style="width: 200px;"
+                                        />
+                                        <v-btn
+                                            icon="mdi-delete"
+                                            size="small"
+                                            variant="text"
+                                            :disabled="logs.length === 0"
+                                            @click="clearLogs"
+                                        />
+                                    </div>
+                                </div>
+                                <div ref="terminalRef" class="terminal terminal--panel">
+                                    <empty-state
+                                        v-if="logs.length === 0"
+                                        icon="mdi-console-line"
+                                        :title="$t('migrationDashboard.output')"
+                                        :text="$t('migrationDashboard.noOutputYet')"
+                                        compact
+                                        class="terminal-empty"
+                                    />
+                                    <div
+                                        v-for="(log, index) in logs"
+                                        :key="index"
+                                        class="terminal-line"
+                                        :class="'terminal-line--' + log.type"
+                                    >
+                                        <span class="terminal-timestamp">{{ formatTimestamp(log.timestamp) }}</span>
+                                        <span class="terminal-type">[{{ log.type.toUpperCase() }}]</span>
+                                        <span class="terminal-message">{{ log.message }}</span>
+                                    </div>
+                                </div>
+                            </v-col>
+                        </v-row>
+                    </v-card-text>
+                </div>
+            </v-expand-transition>
+        </v-card>
 
         <!-- The order of the whole migration, with live state per step. -->
         <v-card class="mb-4">
@@ -295,146 +419,12 @@
                         </v-btn>
                     </v-card-text>
                 </v-card>
-
-                <!-- Current Batch Progress -->
-                <v-card v-if="currentBatchId" class="mt-4">
-                    <v-card-title class="d-flex align-center justify-space-between text-subtitle-1 font-weight-medium">
-                        <span class="d-flex align-center">
-                            <!-- Spin only while the run is really writing: a
-                                 spinner on a dead run is what made a stopped
-                                 import look like it was still working. -->
-                            <v-progress-circular
-                                v-if="runBlocksControls"
-                                indeterminate
-                                size="20"
-                                width="2"
-                                class="mr-2"
-                            />
-                            <v-icon
-                                v-else-if="runStalled"
-                                icon="mdi-alert-circle-outline"
-                                color="warning"
-                                class="mr-2"
-                            />
-                            {{ runStalled ? $t('migrationDashboard.stalledTitle') : $t('migrationDashboard.batchProgress') }}
-                        </span>
-                        <v-btn
-                            v-if="isRunning"
-                            :color="runStalled ? 'warning' : 'error'"
-                            variant="text"
-                            size="small"
-                            :loading="cancelling"
-                            :disabled="cancelling"
-                            @click="cancelBatch"
-                        >
-                            {{ runStalled ? $t('migrationDashboard.markStopped') : $t('common.cancel') }}
-                        </v-btn>
-                    </v-card-title>
-                    <v-card-text>
-                        <v-alert v-if="runStalled" type="warning" density="compact" class="mb-3">
-                            {{ $t('migrationDashboard.stalledText', { count: runStalledMinutes }) }}
-                        </v-alert>
-                        <div class="text-body-2 mb-2">
-                            {{ $t('migrationDashboard.progressStatus', { completed: batchStatus?.summary?.completed || 0, total: batchStatus?.summary?.total || 0 }) }}
-                            <span v-if="batchStatus?.summary?.failed" class="text-error">
-                                ({{ $t('migrationDashboard.failedCount', { count: batchStatus.summary.failed }) }})
-                            </span>
-                        </div>
-
-                        <v-list density="compact">
-                            <v-list-item
-                                v-for="migration in batchStatus?.migrations || []"
-                                :key="migration.key"
-                                :class="{ 'migration-row--running': migration.status === 'running' && !runStalled }"
-                            >
-                                <template #prepend>
-                                    <v-icon
-                                        :icon="rowStatusIcon(migration)"
-                                        :color="rowStatusColor(migration)"
-                                        size="small"
-                                    />
-                                </template>
-                                <v-list-item-title class="text-body-2">
-                                    {{ migration.name }}
-                                    <span v-if="migration.status === 'running' && migration.currentItem" class="text-caption text-medium-emphasis">
-                                        - {{ migration.currentItem }}
-                                    </span>
-                                </v-list-item-title>
-                                <template #append>
-                                    <div class="d-flex align-center ga-2">
-                                        <span v-if="migration.total > 0" class="text-caption">
-                                            {{ migration.processed }}/{{ migration.total }}
-                                        </span>
-                                        <v-progress-linear
-                                            v-if="migration.status === 'running'"
-                                            :model-value="migration.percentage"
-                                            :color="runStalled ? 'warning' : 'primary'"
-                                            style="width: 60px;"
-                                            height="6"
-                                            rounded
-                                        />
-                                    </div>
-                                </template>
-                            </v-list-item>
-                        </v-list>
-                    </v-card-text>
-                </v-card>
             </v-col>
 
-            <!-- Terminal Output -->
+            <!-- What ran before. Clicking a batch loads it into the panel
+                 above, where a running one reports too. -->
             <v-col cols="12" md="7">
-                <v-card class="terminal-card">
-                    <v-card-title class="d-flex align-center justify-space-between text-subtitle-1 font-weight-medium">
-                        <span>
-                            <v-icon icon="mdi-console" class="mr-2" />
-                            {{ $t('migrationDashboard.output') }}
-                        </span>
-                        <div class="d-flex align-center ga-2">
-                            <v-select
-                                v-if="batchStatus?.migrations?.length > 1"
-                                v-model="selectedLogMigration"
-                                :items="logMigrationOptions"
-                                item-title="name"
-                                item-value="key"
-                                density="compact"
-                                hide-details
-                                style="width: 200px;"
-                            />
-                            <v-btn
-                                icon="mdi-delete"
-                                size="small"
-                                variant="text"
-                                :disabled="logs.length === 0"
-                                @click="clearLogs"
-                            />
-                        </div>
-                    </v-card-title>
-                    <v-card-text class="pa-0">
-                        <div ref="terminalRef" class="terminal">
-                            <empty-state
-                                v-if="logs.length === 0"
-                                icon="mdi-console-line"
-                                :title="$t('migrationDashboard.output')"
-                                :text="$t('migrationDashboard.noOutputYet')"
-                                compact
-                                class="terminal-empty"
-                            />
-                            <div
-                                v-for="(log, index) in logs"
-                                :key="index"
-                                class="terminal-line"
-                                :class="'terminal-line--' + log.type"
-                            >
-                                <span class="terminal-timestamp">{{ formatTimestamp(log.timestamp) }}</span>
-                                <span class="terminal-type">[{{ log.type.toUpperCase() }}]</span>
-                                <span class="terminal-message">{{ log.message }}</span>
-                            </div>
-                        </div>
-                    </v-card-text>
-                </v-card>
-
-                <!-- History -->
-                <v-card v-if="history.length > 0" class="mt-4">
+                <v-card v-if="history.length > 0">
                     <v-card-title class="text-subtitle-1 font-weight-medium">{{ $t('migrationDashboard.recentBatches') }}</v-card-title>
                     <v-card-text class="pa-0">
                         <v-list density="compact">
@@ -545,6 +535,11 @@ const cancelling = ref(false);
 const loadingBatchId = ref(null);
 const currentBatchId = ref(null);
 const batchStatus = ref(null);
+// True between starting a run and its first status: the panel has to say
+// something the moment the button is pressed, and the first poll is 2s out.
+const batchStarting = ref(false);
+const runPanelOpen = ref(true);
+const runPanelRef = ref(null);
 const logs = ref([]);
 const history = ref([]);
 const terminalRef = ref(null);
@@ -611,6 +606,66 @@ const runningLine = computed(() => {
         ? rows + ' · ' + t('migrationDashboard.runningSteps', { done: run.stepsDone, total: run.steps })
         : rows;
 });
+
+// The run panel above the tabs, in four states: starting, working,
+// stalled, finished.
+const runPanelTitle = computed(() => {
+    if (batchStarting.value && !batchStatus.value) return t('migrationDashboard.runStarting');
+    if (runStalled.value) return t('migrationDashboard.stalledTitle');
+    if (isRunning.value) return t('migrationDashboard.runningTitle');
+    if (batchStatus.value?.status === 'completed') return t('migrationDashboard.runDoneTitle');
+    if (batchStatus.value?.status === 'completed_with_errors') return t('migrationDashboard.runDoneErrorsTitle');
+    return t('migrationDashboard.batchProgress');
+});
+
+const runPanelLine = computed(() => {
+    if (batchStarting.value && !batchStatus.value) return t('migrationDashboard.runningQueued');
+    if (isRunning.value) return runningLine.value;
+
+    return t('migrationDashboard.progressStatus', {
+        completed: batchStatus.value?.summary?.completed || 0,
+        total: batchStatus.value?.summary?.total || 0,
+    });
+});
+
+const runPanelColor = computed(() => {
+    if (runStalled.value) return 'warning';
+    if (isRunning.value || batchStarting.value) return 'primary';
+    if (batchStatus.value?.status === 'completed_with_errors') return 'error';
+    if (batchStatus.value?.status === 'completed') return 'success';
+    return undefined;
+});
+
+const runPanelIcon = computed(() => {
+    if (runStalled.value || batchStatus.value?.status === 'completed_with_errors') return 'mdi-alert-circle-outline';
+    if (batchStatus.value?.status === 'completed') return 'mdi-check-circle-outline';
+    return 'mdi-database-arrow-right-outline';
+});
+
+const toggleRunPanel = () => {
+    runPanelOpen.value = !runPanelOpen.value;
+};
+
+// Open the panel and bring it into view. The run button sits in a long list
+// of mappings, so the panel at the top of the page can be well above the
+// fold at the moment it has something to say.
+const showRunPanel = () => {
+    runPanelOpen.value = true;
+    nextTick(() => {
+        runPanelRef.value?.$el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+};
+
+// A finished run is cleared by hand, not by a timer: its result is the
+// reason the panel was being watched.
+const dismissRun = () => {
+    stopPolling();
+    currentBatchId.value = null;
+    batchStatus.value = null;
+    batchStarting.value = false;
+    logs.value = [];
+    selectedLogMigration.value = null;
+};
 
 const importedMappingCount = computed(() =>
     mappings.value.filter(mapping => mapping.last_run?.status === 'completed').length
@@ -783,8 +838,11 @@ const startMigrations = async () => {
         });
 
         currentBatchId.value = response.data.batchId;
+        batchStatus.value = null;
+        batchStarting.value = true;
         addLog('info', t('migrationDashboard.startedBatch', { count: response.data.count }));
         startPolling();
+        showRunPanel();
         showSnackbar(t('migrationDashboard.migrationsStarted'));
     } catch (error) {
         showSnackbar(t('migrationDashboard.failedToStartMigrations'), 'error');
@@ -833,6 +891,7 @@ const loadBatch = async (batchId) => {
     loadingBatchId.value = batchId;
     currentBatchId.value = batchId;
     logs.value = [];
+    showRunPanel();
     try {
         await fetchBatchStatus();
         await fetchLogs();
@@ -861,6 +920,7 @@ const fetchBatchStatus = async () => {
         const response = await axios.get(`/api/admin/migrations/status/${currentBatchId.value}`);
         const prevStatus = batchStatus.value?.status;
         batchStatus.value = response.data;
+        batchStarting.value = false;
         runNow.value = Date.now();
 
         // Every fifth poll (~10s): the mapping rows and the guide read their
@@ -897,6 +957,7 @@ const fetchBatchStatus = async () => {
             }
         }
     } catch (error) {
+        batchStarting.value = false;
         console.error('Failed to fetch status:', error);
     }
 };
@@ -1041,12 +1102,17 @@ const archiveForum = async () => {
     }
 };
 
-// A mapping import was queued — jump to the run view and follow its batch.
+// An import started from the Mappings tab reports itself in the panel above
+// the tabs, so the tab does not change: the next import is started from the
+// same list, and the output and the errors are on screen while you do it.
 const onImportRun = (batchId) => {
-    tab.value = 'runs';
     currentBatchId.value = batchId;
+    batchStatus.value = null;
     logs.value = [];
+    selectedLogMigration.value = null;
+    batchStarting.value = true;
     startPolling();
+    showRunPanel();
 };
 
 // Watch for log filter changes
@@ -1096,18 +1162,6 @@ onUnmounted(() => {
     background: rgba(var(--v-theme-primary), 0.08);
 }
 
-.terminal-card {
-    height: calc(100vh - 300px);
-    min-height: 300px;
-    display: flex;
-    flex-direction: column;
-}
-
-.terminal-card .v-card-text {
-    flex: 1;
-    overflow: hidden;
-}
-
 .terminal {
     height: 100%;
     background: rgba(var(--v-theme-on-surface), 0.04);
@@ -1121,8 +1175,22 @@ onUnmounted(() => {
     overflow-x: hidden;
 }
 
+/* Above the tabs the output is a window on the run, not the page: it has
+   to leave the mapping list it was started from in view. */
+.terminal--panel {
+    height: 240px;
+    border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+    border-radius: 4px;
+}
+
 .terminal-empty {
     height: 100%;
+}
+
+/* A list subtitle clamps to one line; an error message needs all of it. */
+.run-error {
+    -webkit-line-clamp: unset;
+    white-space: normal;
 }
 
 .terminal-line {
