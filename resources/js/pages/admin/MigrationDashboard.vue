@@ -14,7 +14,7 @@
                         color="primary"
                         variant="elevated"
                         prepend-icon="mdi-play"
-                        :disabled="runBlocksControls || selectedMigrations.length === 0"
+                        :disabled="anyRunLive || selectedMigrations.length === 0"
                         :loading="starting"
                         @click="startMigrations"
                     >
@@ -24,7 +24,7 @@
                         color="warning"
                         variant="tonal"
                         prepend-icon="mdi-play-circle"
-                        :disabled="runBlocksControls"
+                        :disabled="anyRunLive"
                         :loading="starting"
                         @click="runAll"
                     >
@@ -48,10 +48,10 @@
                     <v-icon start>mdi-auto-fix</v-icon>
                     <span class="font-weight-bold me-1">3.</span>{{ $t('migrationTool.tabRuns') }}
                     <v-badge
-                        v-if="isRunning"
+                        v-if="anyRunActive"
                         dot
                         inline
-                        :color="runStalled ? 'warning' : 'primary'"
+                        :color="anyRunLive ? 'primary' : 'warning'"
                     />
                 </v-tab>
                 <v-tab value="legacyUsers">
@@ -66,188 +66,35 @@
         </page-header>
 
         <v-container fluid>
-        <!-- Everything about the run: its state, its steps and its output,
-             above the tabs so it is on screen whichever tab you are on.
-             An import is started on the Mappings tab, so reporting it only
-             on the Runs tab meant leaving the list you start the next import
-             from, and coming back to it for every single one. It opens the
-             moment a run starts, before the first poll has anything to show,
-             and after a reload it is what says an import is still going. -->
-        <v-card
-            v-if="currentBatchId"
-            ref="runPanelRef"
-            :color="runPanelColor"
-            variant="tonal"
-            class="mb-4"
-        >
-            <v-card-title class="d-flex flex-wrap align-center ga-3 py-3">
-                <!-- Spin only while the run is really writing: a spinner on a
-                     dead run is what made a stopped import look alive. -->
-                <v-progress-circular
-                    v-if="runBlocksControls || batchStarting"
-                    indeterminate
-                    size="22"
-                    width="2"
-                />
-                <v-icon v-else :icon="runPanelIcon" />
-                <div class="flex-grow-1" style="min-width: 220px;">
-                    <div class="text-subtitle-2">{{ runPanelTitle }}</div>
-                    <div class="text-body-2 text-medium-emphasis">{{ runPanelLine }}</div>
-                    <div v-if="runProgress.currentItem && runBlocksControls" class="text-caption text-medium-emphasis">
-                        {{ $t('migrationDashboard.runningItem', { item: runProgress.currentItem }) }}
-                    </div>
-                </div>
-                <div class="d-flex align-center ga-2">
-                    <v-btn
-                        v-if="isRunning"
-                        size="small"
-                        :color="runStalled ? 'warning' : 'error'"
-                        variant="text"
-                        :loading="cancelling"
-                        :disabled="cancelling"
-                        @click="cancelBatch"
-                    >
-                        {{ runStalled ? $t('migrationDashboard.markStopped') : $t('common.cancel') }}
-                    </v-btn>
-                    <!-- A finished run stays up until it is cleared: the result
-                         is the reason you were watching. -->
-                    <v-btn
-                        v-else-if="!batchStarting"
-                        size="small"
-                        variant="text"
-                        @click="dismissRun"
-                    >
-                        {{ $t('migrationDashboard.runDismiss') }}
-                    </v-btn>
-                    <v-btn
-                        size="small"
-                        variant="text"
-                        :prepend-icon="runPanelOpen ? 'mdi-chevron-up' : 'mdi-chevron-down'"
-                        @click="toggleRunPanel"
-                    >
-                        {{ runPanelOpen ? $t('common.hide') : $t('common.show') }}
-                    </v-btn>
-                </div>
-            </v-card-title>
-            <v-progress-linear
-                v-if="runProgress.percentage !== null"
-                :model-value="runProgress.percentage"
-                :color="runStalled ? 'warning' : 'primary'"
-                height="6"
+        <!-- One box per import, newest first, each with its own progress and
+             its own output. Imports are started one after another, so a
+             single box meant the one you start now wiped the one before it
+             off the screen. A box goes up the moment its button is pressed,
+             before the request that starts the import has answered. -->
+        <div ref="runStackRef">
+            <!-- Why a run can look frozen: with the sync queue driver the
+                 import happens inside the request that asked for it, and a
+                 big table can outlive that request. -->
+            <v-alert
+                v-if="queueSync && runs.length"
+                type="info"
+                variant="tonal"
+                density="compact"
+                class="mb-3"
+            >
+                {{ $t('migrationDashboard.queueSyncHint') }}
+            </v-alert>
+            <migration-run-panel
+                v-for="run in runs"
+                :key="run.key"
+                :run="run"
+                :now="runNow"
+                @cancel="cancelRun(run)"
+                @dismiss="dismissRun(run)"
+                @toggle="run.open = !run.open"
+                @filter="setLogFilter(run, $event)"
             />
-            <v-expand-transition>
-                <div v-show="runPanelOpen">
-                    <v-card-text>
-                        <v-alert v-if="runStalled" type="warning" variant="tonal" density="compact" class="mb-3">
-                            {{ $t('migrationDashboard.stalledText', { count: runStalledMinutes }) }}
-                        </v-alert>
-                        <v-row>
-                            <v-col cols="12" md="5">
-                                <div v-if="batchStatus" class="text-body-2 mb-1">
-                                    {{ $t('migrationDashboard.progressStatus', { completed: batchStatus?.summary?.completed || 0, total: batchStatus?.summary?.total || 0 }) }}
-                                    <span v-if="batchStatus?.summary?.failed" class="text-error">
-                                        ({{ $t('migrationDashboard.failedCount', { count: batchStatus.summary.failed }) }})
-                                    </span>
-                                </div>
-                                <v-list density="compact" class="bg-transparent">
-                                    <v-list-item
-                                        v-for="migration in batchStatus?.migrations || []"
-                                        :key="migration.key"
-                                        :class="{ 'migration-row--running': migration.status === 'running' && !runStalled }"
-                                    >
-                                        <template #prepend>
-                                            <v-icon
-                                                :icon="rowStatusIcon(migration)"
-                                                :color="rowStatusColor(migration)"
-                                                size="small"
-                                            />
-                                        </template>
-                                        <v-list-item-title class="text-body-2">
-                                            {{ migration.name }}
-                                            <span v-if="migration.status === 'running' && migration.currentItem" class="text-caption text-medium-emphasis">
-                                                - {{ migration.currentItem }}
-                                            </span>
-                                        </v-list-item-title>
-                                        <!-- Why a step failed, next to the step that
-                                             failed. The reason used to be readable
-                                             only in the output, on another tab. -->
-                                        <v-list-item-subtitle v-if="migration.lastError" class="text-error run-error">
-                                            {{ migration.lastError }}
-                                        </v-list-item-subtitle>
-                                        <template #append>
-                                            <div class="d-flex align-center ga-2">
-                                                <span v-if="migration.total > 0" class="text-caption">
-                                                    {{ migration.processed }}/{{ migration.total }}
-                                                </span>
-                                                <v-progress-linear
-                                                    v-if="migration.status === 'running'"
-                                                    :model-value="migration.percentage"
-                                                    :color="runStalled ? 'warning' : 'primary'"
-                                                    style="width: 60px;"
-                                                    height="6"
-                                                    rounded
-                                                />
-                                            </div>
-                                        </template>
-                                    </v-list-item>
-                                </v-list>
-                                <div v-if="isRunning" class="text-caption text-medium-emphasis">
-                                    {{ $t('migrationDashboard.runningKeepOpen') }}
-                                </div>
-                            </v-col>
-
-                            <v-col cols="12" md="7">
-                                <div class="d-flex align-center justify-space-between ga-2 mb-1">
-                                    <span class="text-subtitle-2 d-flex align-center">
-                                        <v-icon icon="mdi-console" size="small" class="mr-2" />
-                                        {{ $t('migrationDashboard.output') }}
-                                    </span>
-                                    <div class="d-flex align-center ga-2">
-                                        <v-select
-                                            v-if="batchStatus?.migrations?.length > 1"
-                                            v-model="selectedLogMigration"
-                                            :items="logMigrationOptions"
-                                            item-title="name"
-                                            item-value="key"
-                                            density="compact"
-                                            hide-details
-                                            style="width: 200px;"
-                                        />
-                                        <v-btn
-                                            icon="mdi-delete"
-                                            size="small"
-                                            variant="text"
-                                            :disabled="logs.length === 0"
-                                            @click="clearLogs"
-                                        />
-                                    </div>
-                                </div>
-                                <div ref="terminalRef" class="terminal terminal--panel">
-                                    <empty-state
-                                        v-if="logs.length === 0"
-                                        icon="mdi-console-line"
-                                        :title="$t('migrationDashboard.output')"
-                                        :text="$t('migrationDashboard.noOutputYet')"
-                                        compact
-                                        class="terminal-empty"
-                                    />
-                                    <div
-                                        v-for="(log, index) in logs"
-                                        :key="index"
-                                        class="terminal-line"
-                                        :class="'terminal-line--' + log.type"
-                                    >
-                                        <span class="terminal-timestamp">{{ formatTimestamp(log.timestamp) }}</span>
-                                        <span class="terminal-type">[{{ log.type.toUpperCase() }}]</span>
-                                        <span class="terminal-message">{{ log.message }}</span>
-                                    </div>
-                                </div>
-                            </v-col>
-                        </v-row>
-                    </v-card-text>
-                </div>
-            </v-expand-transition>
-        </v-card>
+        </div>
 
         <!-- The order of the whole migration, with live state per step. -->
         <v-card class="mb-4">
@@ -318,7 +165,13 @@
         </v-window-item>
 
         <v-window-item value="mappings">
-            <migration-mappings @notify="onNotify" @run="onImportRun" @changed="fetchOverview" />
+            <migration-mappings
+                @notify="onNotify"
+                @run-starting="onImportStarting"
+                @run="onImportRun"
+                @run-failed="onImportFailed"
+                @changed="fetchOverview"
+            />
         </v-window-item>
 
         <v-window-item value="legacyUsers">
@@ -351,7 +204,7 @@
                                 <v-checkbox
                                     :model-value="isGroupSelected(group.key)"
                                     :indeterminate="isGroupPartiallySelected(group.key)"
-                                    :disabled="runBlocksControls"
+                                    :disabled="anyRunLive"
                                     hide-details
                                     density="compact"
                                     @update:model-value="toggleGroup(group.key, $event)"
@@ -368,7 +221,7 @@
                                         <v-checkbox
                                             v-model="selectedMigrations"
                                             :value="migration.key"
-                                            :disabled="runBlocksControls"
+                                            :disabled="anyRunLive"
                                             hide-details
                                             density="compact"
                                         />
@@ -443,8 +296,8 @@
                                     />
                                     <v-icon
                                         v-else
-                                        :icon="getStatusIcon(batch.status)"
-                                        :color="getStatusColor(batch.status)"
+                                        :icon="statusIcon(batch.status)"
+                                        :color="statusColor(batch.status)"
                                     />
                                 </template>
                                 <v-list-item-title class="text-body-2 text-truncate">
@@ -455,7 +308,7 @@
                                 </v-list-item-subtitle>
                                 <template #append>
                                     <v-chip
-                                        :color="getStatusColor(batch.status)"
+                                        :color="statusColor(batch.status)"
                                         variant="tonal"
                                         size="x-small"
                                     >
@@ -480,7 +333,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, watch, onMounted, onUnmounted, nextTick } from 'vue';
+import { ref, reactive, computed, onMounted, onUnmounted, nextTick } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute } from 'vue-router';
 import axios from 'axios';
@@ -488,11 +341,18 @@ import MigrationSources from '@/components/admin/migration/MigrationSources.vue'
 import MigrationMappings from '@/components/admin/migration/MigrationMappings.vue';
 import MigrationLegacyUsers from '@/components/admin/migration/MigrationLegacyUsers.vue';
 import MigrationLinks from '@/components/admin/migration/MigrationLinks.vue';
+import MigrationRunPanel from '@/components/admin/migration/MigrationRunPanel.vue';
 import PageHeader from '../../components/common/PageHeader.vue';
-import EmptyState from '../../components/common/EmptyState.vue';
 import { useDialog } from '@/composables/useDialog.js';
 import { buildGuideSteps, postStepsDone, sortByOrder } from '@/utils/migrationGuide.js';
-import { isRunStalled, minutesSinceUpdate, runIsLive, runSummary, RUNNING_STATES } from '@/utils/migrationRun.js';
+import {
+    isRunActive,
+    isRunStalled,
+    minutesSinceUpdate,
+    runIsLive,
+    statusColor,
+    statusIcon,
+} from '@/utils/migrationRun.js';
 
 const { t } = useI18n();
 const dialog = useDialog();
@@ -531,22 +391,27 @@ const migrations = ref([]);
 const groups = ref([]);
 const selectedMigrations = ref([]);
 const starting = ref(false);
-const cancelling = ref(false);
 const loadingBatchId = ref(null);
-const currentBatchId = ref(null);
-const batchStatus = ref(null);
-// True between starting a run and its first status: the panel has to say
-// something the moment the button is pressed, and the first poll is 2s out.
-const batchStarting = ref(false);
-const runPanelOpen = ref(true);
-const runPanelRef = ref(null);
-const logs = ref([]);
 const history = ref([]);
-const terminalRef = ref(null);
-const selectedLogMigration = ref(null);
 const pollingInterval = ref(null);
 const OVERVIEW_REFRESH_EVERY = 5;
 let pollTick = 0;
+
+// One entry per import, newest first, each with its own status, output and
+// box. Imports are started one after another, so a single slot meant the one
+// you started now wiped the one before it off the screen.
+//
+//   { key, batchId, label, status, logs, logFilter, open, starting, cancelling }
+//
+// batchId is null until we know it: an import is reported the moment its
+// button is pressed, which is before the request that starts it has answered.
+const runs = ref([]);
+// Finished boxes are kept, but not without end.
+const MAX_RUNS = 6;
+let runKey = 0;
+// Re-read on every poll so "no progress for N minutes" keeps counting up.
+const runNow = ref(Date.now());
+const runStackRef = ref(null);
 
 // Guide state — counts only, fetched alongside the tabs so the guide is
 // right even for tabs that were never opened.
@@ -559,6 +424,9 @@ const importsRunFlag = ref(null);
 // report stands without loading the report itself
 const linkReport = ref({ scanned: false, broken: 0 });
 const ranPostKeys = ref([]);
+// With the sync queue driver an import runs inside the request that asked
+// for it. Worth saying, because that is what makes a long one look hung.
+const queueSync = ref(false);
 
 const GUIDE_STORAGE_KEY = 'migrationGuideOpen';
 const guideOpen = ref(true);
@@ -579,92 +447,60 @@ const snackbar = reactive({
 });
 
 // Computed
-const isRunning = computed(() => {
-    return batchStatus.value?.status === 'running' || batchStatus.value?.status === 'pending';
-});
-
-// Re-read on every poll so "no progress for N minutes" keeps counting up.
-const runNow = ref(Date.now());
-const runProgress = computed(() => runSummary(batchStatus.value));
-const runStalled = computed(() => isRunStalled(batchStatus.value, runNow.value));
-const runStalledMinutes = computed(() => minutesSinceUpdate(batchStatus.value, runNow.value));
+// A run still to finish: one we are waiting on a batch id for, or one the
+// API still calls pending or running.
+const runIsPending = (run) => run.starting || isRunActive(run.status);
+const anyRunActive = computed(() => runs.value.some(runIsPending));
 
 // Only a run that is actually writing may hold the post-import controls shut.
 // A dead import would otherwise block the next step with no way out.
-const runBlocksControls = computed(() => runIsLive(batchStatus.value, runNow.value));
+const anyRunLive = computed(() => runs.value.some(run => runIsLive(run.status, runNow.value)));
 
-const runningLine = computed(() => {
-    const run = runProgress.value;
-    if (!run.name || run.status === 'pending') return t('migrationDashboard.runningQueued');
-
-    const rows = run.total > 0
-        ? t('migrationDashboard.runningRows', { name: run.name, processed: run.processed, total: run.total })
-        : t('migrationDashboard.runningRowsUnknown', { name: run.name, processed: run.processed });
-
-    // A batch of post-import steps runs several migrations in a row.
-    return run.steps > 1
-        ? rows + ' · ' + t('migrationDashboard.runningSteps', { done: run.stepsDone, total: run.steps })
-        : rows;
-});
-
-// The run panel above the tabs, in four states: starting, working,
-// stalled, finished.
-const runPanelTitle = computed(() => {
-    if (batchStarting.value && !batchStatus.value) return t('migrationDashboard.runStarting');
-    if (runStalled.value) return t('migrationDashboard.stalledTitle');
-    if (isRunning.value) return t('migrationDashboard.runningTitle');
-    if (batchStatus.value?.status === 'completed') return t('migrationDashboard.runDoneTitle');
-    if (batchStatus.value?.status === 'completed_with_errors') return t('migrationDashboard.runDoneErrorsTitle');
-    return t('migrationDashboard.batchProgress');
-});
-
-const runPanelLine = computed(() => {
-    if (batchStarting.value && !batchStatus.value) return t('migrationDashboard.runningQueued');
-    if (isRunning.value) return runningLine.value;
-
-    return t('migrationDashboard.progressStatus', {
-        completed: batchStatus.value?.summary?.completed || 0,
-        total: batchStatus.value?.summary?.total || 0,
+// A box for an import, newest first. Finished boxes make way once there are
+// too many of them; a run still going is never dropped.
+const addRun = ({ batchId = null, label = '', starting = false }) => {
+    const run = reactive({
+        key: ++runKey,
+        batchId,
+        label,
+        status: null,
+        logs: [],
+        logFilter: null,
+        open: true,
+        starting,
+        cancelling: false,
     });
-});
+    runs.value = [run, ...runs.value];
 
-const runPanelColor = computed(() => {
-    if (runStalled.value) return 'warning';
-    if (isRunning.value || batchStarting.value) return 'primary';
-    if (batchStatus.value?.status === 'completed_with_errors') return 'error';
-    if (batchStatus.value?.status === 'completed') return 'success';
-    return undefined;
-});
+    if (runs.value.length > MAX_RUNS) {
+        const keep = [];
+        for (const entry of runs.value) {
+            if (keep.length < MAX_RUNS || runIsPending(entry)) keep.push(entry);
+        }
+        runs.value = keep;
+    }
 
-const runPanelIcon = computed(() => {
-    if (runStalled.value || batchStatus.value?.status === 'completed_with_errors') return 'mdi-alert-circle-outline';
-    if (batchStatus.value?.status === 'completed') return 'mdi-check-circle-outline';
-    return 'mdi-database-arrow-right-outline';
-});
-
-const toggleRunPanel = () => {
-    runPanelOpen.value = !runPanelOpen.value;
-};
-
-// Open the panel and bring it into view. The run button sits in a long list
-// of mappings, so the panel at the top of the page can be well above the
-// fold at the moment it has something to say.
-const showRunPanel = () => {
-    runPanelOpen.value = true;
+    // The run button sits in a long list of mappings, so the stack at the top
+    // of the page can be well above the fold when it has something to say.
     nextTick(() => {
-        runPanelRef.value?.$el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        runStackRef.value?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
+
+    return run;
 };
 
-// A finished run is cleared by hand, not by a timer: its result is the
-// reason the panel was being watched.
-const dismissRun = () => {
-    stopPolling();
-    currentBatchId.value = null;
-    batchStatus.value = null;
-    batchStarting.value = false;
-    logs.value = [];
-    selectedLogMigration.value = null;
+const findRun = (batchId) => runs.value.find(run => run.batchId === batchId);
+
+// A finished box is cleared by hand, not by a timer: its result is the reason
+// it was being watched.
+const dismissRun = (run) => {
+    runs.value = runs.value.filter(entry => entry !== run);
+    if (!anyRunActive.value) stopPolling();
+};
+
+const setLogFilter = (run, key) => {
+    run.logFilter = key ?? null;
+    fetchRunLogs(run);
 };
 
 const importedMappingCount = computed(() =>
@@ -735,14 +571,6 @@ const toggleGuide = () => {
     }
 };
 
-const logMigrationOptions = computed(() => {
-    if (!batchStatus.value?.migrations) return [];
-    return [
-        { key: null, name: t('migrationDashboard.allLogs') },
-        ...batchStatus.value.migrations.map(m => ({ key: m.key, name: m.name })),
-    ];
-});
-
 const getMigrationsForGroup = (groupKey) => {
     return sortByOrder(migrations.value.filter(m => m.group === groupKey));
 };
@@ -758,10 +586,13 @@ const isGroupPartiallySelected = (groupKey) => {
     return selectedCount > 0 && selectedCount < groupMigrations.length;
 };
 
+// The chip next to a post-import step, from whichever run last reported it.
 const getMigrationStatus = (key) => {
-    if (!batchStatus.value?.migrations) return null;
-    const migration = batchStatus.value.migrations.find(m => m.key === key);
-    return migration?.status || null;
+    for (const run of runs.value) {
+        const migration = (run.status?.migrations || []).find(m => m.key === key);
+        if (migration) return migration.status || null;
+    }
+    return null;
 };
 
 // Methods
@@ -771,14 +602,19 @@ const fetchMigrations = async () => {
         migrations.value = response.data.migrations;
         groups.value = response.data.groups;
         importsRunFlag.value = response.data.imports_run ?? null;
+        queueSync.value = !!response.data.queue_sync;
         linkReport.value = {
             scanned: !!response.data.links?.scanned,
             broken: response.data.links?.broken || 0,
         };
 
-        // If there's an active batch, resume polling
-        if (response.data.activeBatches?.length > 0) {
-            currentBatchId.value = response.data.activeBatches[0];
+        // An import keeps running while this page is closed: pick every
+        // batch that is still going back up, newest first.
+        const active = response.data.activeBatches || [];
+        if (active.length) {
+            for (const batchId of [...active].reverse()) {
+                if (!findRun(batchId)) addRun({ batchId });
+            }
             startPolling();
         }
     } catch (error) {
@@ -830,23 +666,30 @@ const startMigrations = async () => {
     if (selectedMigrations.value.length === 0 || starting.value) return;
 
     starting.value = true;
-    logs.value = [];
+    // The box goes up before the request is sent, not after it answers. With
+    // the sync queue driver the import runs inside that request, so waiting
+    // for it meant the box only ever appeared on a finished import.
+    const run = addRun({
+        label: t('migrationDashboard.postStepsTitle'),
+        starting: true,
+    });
+    startPolling();
 
     try {
         const response = await axios.post('/api/admin/migrations/start', {
             migrations: selectedMigrations.value,
         });
 
-        currentBatchId.value = response.data.batchId;
-        batchStatus.value = null;
-        batchStarting.value = true;
-        addLog('info', t('migrationDashboard.startedBatch', { count: response.data.count }));
-        startPolling();
-        showRunPanel();
+        run.batchId = response.data.batchId;
         showSnackbar(t('migrationDashboard.migrationsStarted'));
     } catch (error) {
+        run.starting = false;
+        run.logs = [{
+            type: 'error',
+            message: error.response?.data?.error || error.message,
+            timestamp: new Date().toISOString(),
+        }];
         showSnackbar(t('migrationDashboard.failedToStartMigrations'), 'error');
-        addLog('error', error.response?.data?.error || error.message);
     } finally {
         starting.value = false;
     }
@@ -858,52 +701,54 @@ const runAll = () => {
     startMigrations();
 };
 
-const cancelBatch = async () => {
-    if (!currentBatchId.value || cancelling.value) return;
+const cancelRun = async (run) => {
+    if (!run.batchId || run.cancelling) return;
 
+    const stalled = isRunStalled(run.status, runNow.value);
     const ok = await dialog.confirm({
-        title: runStalled.value ? t('migrationDashboard.markStopped') : t('migrationDashboard.cancelBatchTitle'),
-        content: runStalled.value
-            ? t('migrationDashboard.markStoppedConfirm', { count: runStalledMinutes.value })
+        title: stalled ? t('migrationDashboard.markStopped') : t('migrationDashboard.cancelBatchTitle'),
+        content: stalled
+            ? t('migrationDashboard.markStoppedConfirm', { count: minutesSinceUpdate(run.status, runNow.value) })
             : t('migrationDashboard.cancelBatchConfirm'),
-        confirmationText: runStalled.value ? t('migrationDashboard.markStopped') : t('migrationDashboard.cancelBatchTitle'),
+        confirmationText: stalled ? t('migrationDashboard.markStopped') : t('migrationDashboard.cancelBatchTitle'),
         cancellationText: t('dialogs.confirm.close'),
         color: 'warning',
     });
     if (!ok) return;
 
-    cancelling.value = true;
+    run.cancelling = true;
     try {
-        await axios.post(`/api/admin/migrations/cancel/${currentBatchId.value}`);
+        await axios.post(`/api/admin/migrations/cancel/${run.batchId}`);
         showSnackbar(t('migrationDashboard.batchCancelled'));
-        addLog('warning', t('migrationDashboard.batchCancelledByUser'));
-        // Don't wait for the next poll to clear the banner and free the buttons.
-        await fetchBatchStatus();
+        // Don't wait for the next poll to free the post-import buttons.
+        await fetchRunStatus(run);
     } catch (error) {
         showSnackbar(t('migrationDashboard.failedToCancelBatch'), 'error');
     } finally {
-        cancelling.value = false;
+        run.cancelling = false;
     }
 };
 
 const loadBatch = async (batchId) => {
     if (loadingBatchId.value !== null) return;
     loadingBatchId.value = batchId;
-    currentBatchId.value = batchId;
-    logs.value = [];
-    showRunPanel();
+
+    const existing = findRun(batchId);
+    const run = existing || addRun({ batchId });
+    run.open = true;
+
     try {
-        await fetchBatchStatus();
-        await fetchLogs();
+        await fetchRunStatus(run);
+        await fetchRunLogs(run);
     } finally {
         loadingBatchId.value = null;
     }
 };
 
 const startPolling = () => {
-    stopPolling();
-    fetchBatchStatus();
-    pollingInterval.value = setInterval(fetchBatchStatus, 2000);
+    if (pollingInterval.value) return;
+    pollingInterval.value = setInterval(poll, 2000);
+    poll();
 };
 
 const stopPolling = () => {
@@ -913,21 +758,55 @@ const stopPolling = () => {
     }
 };
 
-const fetchBatchStatus = async () => {
-    if (!currentBatchId.value) return;
+// One tick for every run that is not finished yet.
+const poll = async () => {
+    runNow.value = Date.now();
+
+    const pending = runs.value.filter(runIsPending);
+    if (!pending.length) {
+        stopPolling();
+        return;
+    }
+
+    // A run we have no batch id for yet: the request that starts it is still
+    // open, but its log row is already written, so the API can name it.
+    if (pending.some(run => !run.batchId)) await adoptActiveBatches();
+
+    // Every fifth tick (~10s): the mapping rows and the guide read their
+    // state from the overview, so refresh it while an import is working.
+    if (++pollTick % OVERVIEW_REFRESH_EVERY === 0) fetchOverview();
+
+    await Promise.all(
+        runs.value.filter(run => run.batchId && runIsPending(run)).map(run => fetchRunStatus(run))
+    );
+};
+
+// Give every waiting box the batch it belongs to. Newest first from the API,
+// and a box is only ever matched to a batch no other box holds.
+const adoptActiveBatches = async () => {
+    try {
+        const { data } = await axios.get('/api/admin/migrations/active');
+        const free = (data.batches || []).filter(batchId => !findRun(batchId));
+        const waiting = runs.value.filter(run => !run.batchId);
+
+        for (const run of waiting) {
+            const batchId = free.shift();
+            if (!batchId) break;
+            run.batchId = batchId;
+        }
+    } catch (error) {
+        // The next tick tries again.
+    }
+};
+
+const fetchRunStatus = async (run) => {
+    if (!run.batchId) return;
 
     try {
-        const response = await axios.get(`/api/admin/migrations/status/${currentBatchId.value}`);
-        const prevStatus = batchStatus.value?.status;
-        batchStatus.value = response.data;
-        batchStarting.value = false;
-        runNow.value = Date.now();
-
-        // Every fifth poll (~10s): the mapping rows and the guide read their
-        // state from the overview, so refresh it while an import is working.
-        if (isRunning.value && ++pollTick % OVERVIEW_REFRESH_EVERY === 0) {
-            fetchOverview();
-        }
+        const response = await axios.get(`/api/admin/migrations/status/${run.batchId}`);
+        const prevStatus = run.status?.status;
+        run.status = response.data;
+        run.starting = false;
 
         // Remember which post-import steps we watched finish — the guide
         // uses it when the API reports no run state of its own.
@@ -937,115 +816,60 @@ const fetchBatchStatus = async () => {
             }
         }
 
-        // Fetch logs for running/completed migrations
-        await fetchLogs();
+        await fetchRunLogs(run);
 
-        // Stop polling if completed
-        if (response.data.status === 'completed' || response.data.status === 'completed_with_errors') {
-            stopPolling();
+        const done = response.data.status === 'completed' || response.data.status === 'completed_with_errors';
+        if (done) {
             fetchHistory();
             fetchOverview();
+            if (!anyRunActive.value) stopPolling();
 
-            if (prevStatus === 'running') {
-                if (response.data.status === 'completed') {
-                    addLog('success', t('migrationDashboard.allMigrationsCompletedSuccessfully'));
-                    showSnackbar(t('migrationDashboard.migrationsCompleted'), 'success');
-                } else {
-                    addLog('warning', t('migrationDashboard.migrationsCompletedWithErrors'));
-                    showSnackbar(t('migrationDashboard.migrationsCompletedWithErrors'), 'warning');
-                }
+            // Only announce a run we watched work: reopening a finished batch
+            // from the history must not claim it just finished.
+            if (prevStatus === 'running' || prevStatus === 'pending') {
+                showSnackbar(
+                    response.data.status === 'completed'
+                        ? t('migrationDashboard.migrationsCompleted')
+                        : t('migrationDashboard.migrationsCompletedWithErrors'),
+                    response.data.status === 'completed' ? 'success' : 'warning',
+                );
             }
         }
     } catch (error) {
-        batchStarting.value = false;
+        run.starting = false;
         console.error('Failed to fetch status:', error);
     }
 };
 
-const fetchLogs = async () => {
-    if (!currentBatchId.value) return;
+// One run's output: either the step the filter names, or all of its steps
+// merged in time order.
+const fetchRunLogs = async (run) => {
+    if (!run.batchId) return;
 
-    // If a specific migration is selected, fetch its logs
-    const migrationKey = selectedLogMigration.value;
-
-    if (migrationKey) {
+    const lines = async (migrationKey, prefix) => {
         try {
-            const response = await axios.get(`/api/admin/migrations/logs/${currentBatchId.value}/${migrationKey}`);
-            logs.value = response.data.logs || [];
+            const { data } = await axios.get(`/api/admin/migrations/logs/${run.batchId}/${migrationKey}`);
+            return (data.logs || []).map(log => (prefix
+                ? { ...log, message: `[${prefix}] ${log.message}` }
+                : log));
         } catch (error) {
-            console.error('Failed to fetch logs:', error);
+            return [];
         }
-    } else {
-        // Aggregate logs from all migrations
-        const allLogs = [];
-        for (const migration of batchStatus.value?.migrations || []) {
-            try {
-                const response = await axios.get(`/api/admin/migrations/logs/${currentBatchId.value}/${migration.key}`);
-                const migrationLogs = response.data.logs || [];
-                migrationLogs.forEach(log => {
-                    allLogs.push({
-                        ...log,
-                        message: `[${migration.name}] ${log.message}`,
-                    });
-                });
-            } catch (error) {
-                // Skip
-            }
-        }
+    };
 
-        // Sort by timestamp
-        allLogs.sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
-        logs.value = allLogs;
+    if (run.logFilter) {
+        run.logs = await lines(run.logFilter, null);
+        return;
     }
 
-    nextTick(() => scrollToBottom());
-};
+    const steps = run.status?.migrations || [];
+    const all = (await Promise.all(
+        steps.map(migration => lines(migration.key, steps.length > 1 ? migration.name : null))
+    )).flat();
 
-const addLog = (type, message) => {
-    logs.value.push({
-        type,
-        message,
-        timestamp: new Date().toISOString(),
-    });
-    nextTick(() => scrollToBottom());
+    all.sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
+    run.logs = all;
 };
-
-const clearLogs = () => {
-    logs.value = [];
-};
-
-const scrollToBottom = () => {
-    if (terminalRef.value) {
-        terminalRef.value.scrollTop = terminalRef.value.scrollHeight;
-    }
-};
-
-const getStatusIcon = (status) => {
-    const icons = {
-        pending: 'mdi-clock-outline',
-        running: 'mdi-loading mdi-spin',
-        completed: 'mdi-check-circle',
-        completed_with_errors: 'mdi-alert-circle',
-        failed: 'mdi-close-circle',
-    };
-    return icons[status] || 'mdi-help-circle';
-};
-
-const getStatusColor = (status) => {
-    const colors = {
-        running: 'primary',
-        completed: 'success',
-        completed_with_errors: 'warning',
-        failed: 'error',
-    };
-    return colors[status];
-};
-
-// A stalled batch has no live rows: show the ones it left mid-flight as
-// stopped rather than as a spinning icon.
-const rowIsStuck = (migration) => runStalled.value && RUNNING_STATES.includes(migration?.status);
-const rowStatusIcon = (migration) => (rowIsStuck(migration) ? 'mdi-alert-circle-outline' : getStatusIcon(migration?.status));
-const rowStatusColor = (migration) => (rowIsStuck(migration) ? 'warning' : getStatusColor(migration?.status));
 
 // Name what ran instead of counting it. An older payload carries no names,
 // so the count stays as the fallback.
@@ -1102,23 +926,42 @@ const archiveForum = async () => {
     }
 };
 
-// An import started from the Mappings tab reports itself in the panel above
+// An import started from the Mappings tab reports itself in its own box above
 // the tabs, so the tab does not change: the next import is started from the
-// same list, and the output and the errors are on screen while you do it.
-const onImportRun = (batchId) => {
-    currentBatchId.value = batchId;
-    batchStatus.value = null;
-    logs.value = [];
-    selectedLogMigration.value = null;
-    batchStarting.value = true;
+// same list, with this one's progress, output and errors still on screen.
+//
+// The box goes up on the press of the button (onImportStarting), and the
+// batch id arrives later (onImportRun) — the request that starts the import
+// runs the import itself under the sync queue driver, so waiting for it to
+// answer meant never seeing anything but a finished import.
+const onImportStarting = (mapping) => {
+    addRun({ label: mapping?.name || '', starting: true });
     startPolling();
-    showRunPanel();
 };
 
-// Watch for log filter changes
-watch(selectedLogMigration, () => {
-    fetchLogs();
-});
+const onImportRun = (batchId) => {
+    // Hand the id to the box that is still waiting for one, unless polling
+    // adopted this batch already.
+    if (findRun(batchId)) return;
+
+    const waiting = runs.value.find(run => !run.batchId);
+    if (waiting) {
+        waiting.batchId = batchId;
+    } else {
+        addRun({ batchId });
+    }
+    startPolling();
+};
+
+// The import could not be started at all: the box has to say so, not sit
+// there waiting for a batch that will never exist.
+const onImportFailed = (message) => {
+    const waiting = runs.value.find(run => !run.batchId);
+    if (!waiting) return;
+
+    waiting.starting = false;
+    waiting.logs = [{ type: 'error', message, timestamp: new Date().toISOString() }];
+};
 
 // Lifecycle
 onMounted(() => {

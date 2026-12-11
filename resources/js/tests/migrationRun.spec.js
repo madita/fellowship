@@ -6,6 +6,11 @@ import {
     minutesSinceUpdate,
     runIsLive,
     runSummary,
+    statusColor,
+    statusIcon,
+    rowIsStuck,
+    rowStatusColor,
+    rowStatusIcon,
     RUN_STALLED_AFTER_MS,
 } from '@/utils/migrationRun.js';
 
@@ -158,5 +163,48 @@ describe('runSummary', () => {
     it('never reports more than a full bar when a total is under-counted', () => {
         const summary = runSummary(batch('running', [migration({ processed: 150, total: 100 })]));
         expect(summary.percentage).toBe(100);
+    });
+});
+
+describe('status icon and colour', () => {
+    it('names every status the API sends', () => {
+        expect(statusIcon('pending')).toBe('mdi-clock-outline');
+        expect(statusIcon('running')).toBe('mdi-loading mdi-spin');
+        expect(statusIcon('completed')).toBe('mdi-check-circle');
+        expect(statusIcon('completed_with_errors')).toBe('mdi-alert-circle');
+        expect(statusIcon('failed')).toBe('mdi-close-circle');
+    });
+
+    it('falls back rather than rendering nothing for a status it does not know', () => {
+        expect(statusIcon('something-new')).toBe('mdi-help-circle');
+        expect(statusIcon(undefined)).toBe('mdi-help-circle');
+    });
+
+    it('leaves the colour unset where the theme default is right', () => {
+        expect(statusColor('pending')).toBeUndefined();
+        expect(statusColor('completed')).toBe('success');
+        expect(statusColor('failed')).toBe('error');
+    });
+});
+
+describe('rows of a stalled run', () => {
+    const running = { status: 'running' };
+    const done = { status: 'completed' };
+
+    it('shows a row left mid-flight as stopped, not as still working', () => {
+        expect(rowIsStuck(running, true)).toBe(true);
+        expect(rowStatusIcon(running, true)).toBe('mdi-alert-circle-outline');
+        expect(rowStatusColor(running, true)).toBe('warning');
+    });
+
+    it('leaves a row alone while the run is alive', () => {
+        expect(rowIsStuck(running, false)).toBe(false);
+        expect(rowStatusIcon(running, false)).toBe('mdi-loading mdi-spin');
+        expect(rowStatusColor(running, false)).toBe('primary');
+    });
+
+    it('does not restate a row that already finished', () => {
+        expect(rowIsStuck(done, true)).toBe(false);
+        expect(rowStatusIcon(done, true)).toBe('mdi-check-circle');
     });
 });

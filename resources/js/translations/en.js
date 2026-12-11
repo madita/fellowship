@@ -5037,6 +5037,8 @@ export default {
         'runningItem': 'Working on {item}',
         'runningSteps': 'Step {done} of {total} in this run',
         'runStarting': 'Starting the import',
+        'runStartingNamed': 'Starting the import: {name}',
+        'queueSyncHint': 'On this setup an import runs inside the request that starts it, so a big table can outlive that request and look stopped. Start a queue worker (php artisan queue:work) to run imports in the background, or run big tables from the command line.',
         'runDoneTitle': 'This import has finished',
         'runDoneErrorsTitle': 'This import finished with errors',
         'runDismiss': 'Clear',

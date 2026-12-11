@@ -5181,6 +5181,8 @@ export default {
         'runningItem': 'Aktuell: {item}',
         'runningSteps': 'Schritt {done} von {total} in diesem Lauf',
         'runStarting': 'Der Import wird gestartet',
+        'runStartingNamed': 'Der Import wird gestartet: {name}',
+        'queueSyncHint': 'In dieser Umgebung läuft ein Import innerhalb der Anfrage, die ihn startet. Eine große Tabelle kann diese Anfrage überleben und sieht dann aus wie ein hängender Import. Starte einen Queue-Worker (php artisan queue:work), damit Imports im Hintergrund laufen, oder führe große Tabellen über die Kommandozeile aus.',
         'runDoneTitle': 'Dieser Import ist durch',
         'runDoneErrorsTitle': 'Dieser Import ist mit Fehlern durch',
         'runDismiss': 'Ausblenden',

@@ -87,3 +87,30 @@ export const runSummary = (batchStatus) => {
         failed: Number(batchStatus?.summary?.failed) || 0,
     };
 };
+
+// Status to icon and colour. Shared, because the same statuses are shown in
+// three places: a run's steps, the run's own header and the history list.
+export const statusIcon = (status) => ({
+    pending: 'mdi-clock-outline',
+    running: 'mdi-loading mdi-spin',
+    completed: 'mdi-check-circle',
+    completed_with_errors: 'mdi-alert-circle',
+    failed: 'mdi-close-circle',
+}[status] || 'mdi-help-circle');
+
+export const statusColor = (status) => ({
+    running: 'primary',
+    completed: 'success',
+    completed_with_errors: 'warning',
+    failed: 'error',
+}[status]);
+
+// A stalled batch has no live rows: show the ones it left mid-flight as
+// stopped rather than as a spinning icon.
+export const rowIsStuck = (migration, stalled) => !!stalled && RUNNING_STATES.includes(migration?.status);
+
+export const rowStatusIcon = (migration, stalled) =>
+    (rowIsStuck(migration, stalled) ? 'mdi-alert-circle-outline' : statusIcon(migration?.status));
+
+export const rowStatusColor = (migration, stalled) =>
+    (rowIsStuck(migration, stalled) ? 'warning' : statusColor(migration?.status));

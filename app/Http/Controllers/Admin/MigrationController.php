@@ -102,13 +102,7 @@ class MigrationController extends Controller
             ];
         }
 
-        // Get any active batches
-        // Newest first: after a reload the screen should pick up the run that
-        // is going on now, not whichever batch the database listed first.
-        $activeBatches = MigrationLog::whereIn('status', ['pending', 'running'])
-            ->groupBy('batch_id')
-            ->orderByRaw('MAX(id) desc')
-            ->pluck('batch_id');
+        $activeBatches = $this->activeBatchIds();
 
         // Post-import steps only do something once rows were imported —
         // the UI warns when they are run on an empty site. "import_%" is
@@ -125,6 +119,11 @@ class MigrationController extends Controller
             ],
             'activeBatches' => $activeBatches,
             'imports_run'   => $importsRun,
+            // With the sync queue driver an import runs inside the request
+            // that asked for it, which ties up a worker and can time out on a
+            // big table. The screen says so rather than letting it look like
+            // a hung import.
+            'queue_sync' => config('queue.default') === 'sync',
             // How the link report stands, counted here so the guide can
             // say so without pulling the report itself across
             'links' => [
@@ -138,6 +137,31 @@ class MigrationController extends Controller
     /**
      * Start migrations (dispatches jobs to queue).
      */
+    /**
+     * The batches that are pending or running, newest first.
+     *
+     * A run writes its log row before the job is handed over, so this answers
+     * "what did I just start?" even while the starting request is still open —
+     * which is how it is with the sync queue driver, where the import runs
+     * inside that request.
+     */
+    private function activeBatchIds()
+    {
+        // Newest first: after a reload the screen should pick up the run that
+        // is going on now, not whichever batch the database listed first.
+        return MigrationLog::whereIn('status', ['pending', 'running'])
+            ->groupBy('batch_id')
+            ->orderByRaw('MAX(id) desc')
+            ->pluck('batch_id');
+    }
+
+    public function active(): JsonResponse
+    {
+        return response()->json([
+            'batches' => $this->activeBatchIds(),
+        ]);
+    }
+
     public function start(Request $request): JsonResponse
     {
         $request->validate([

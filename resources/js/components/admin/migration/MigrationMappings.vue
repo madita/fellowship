@@ -437,7 +437,7 @@ import { copyText } from '@/utils/clipboard.js';
 
 const { t, te } = useI18n();
 const dialog = useDialog();
-const emit = defineEmits(['notify', 'run', 'changed']);
+const emit = defineEmits(['notify', 'run-starting', 'run', 'run-failed', 'changed']);
 
 const mappings = ref([]);
 const sources = ref([]);
@@ -796,6 +796,10 @@ const run = async (mapping) => {
     });
     if (!ok) return;
     runningId.value = mapping.id;
+    // Say the import is starting before asking for it. The request that starts
+    // it can hold on for as long as the import takes, and the run has to be
+    // on screen for all of that, not only once it is over.
+    emit('run-starting', mapping);
     try {
         const { data } = await axios.post(`/api/admin/migrations/mappings/${mapping.id}/run`);
         emit('run', data.batchId);
@@ -803,7 +807,9 @@ const run = async (mapping) => {
         await fetchAll();
         emit('changed');
     } catch (e) {
-        emit('notify', { text: e.response?.data?.message || e.message, color: 'error' });
+        const message = e.response?.data?.message || e.message;
+        emit('run-failed', message);
+        emit('notify', { text: message, color: 'error' });
     } finally {
         runningId.value = null;
     }

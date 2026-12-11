@@ -925,6 +925,10 @@ Route::group(['prefix' => 'admin', 'middleware' => ['auth:sanctum']], function (
     if (class_exists(MigrationController::class)) {
         Route::middleware('permission.any:manage-migration')->group(function () {
             Route::get('/migrations', 'App\Http\Controllers\Admin\MigrationController@index');
+            // Which batches are live right now. Cheap on purpose: the screen
+            // asks for it every couple of seconds while a run is starting, to
+            // find the batch before the request that started it has returned.
+            Route::get('/migrations/active', 'App\Http\Controllers\Admin\MigrationController@active');
             Route::post('/migrations/start', 'App\Http\Controllers\Admin\MigrationController@start');
             Route::get('/migrations/status/{batchId}', 'App\Http\Controllers\Admin\MigrationController@status');
             Route::get('/migrations/logs/{batchId}/{migrationKey}', 'App\Http\Controllers\Admin\MigrationController@logs');
