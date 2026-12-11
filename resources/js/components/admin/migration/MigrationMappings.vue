@@ -433,10 +433,11 @@ import {
     cliCommandFor,
     cliCommandsFor,
 } from '@/utils/migrationGuide.js';
+import { copyText } from '@/utils/clipboard.js';
 
 const { t, te } = useI18n();
 const dialog = useDialog();
-const emit = defineEmits(['notify', 'run', 'changed']);
+const emit = defineEmits(['notify', 'run-starting', 'run', 'run-failed', 'changed']);
 
 const mappings = ref([]);
 const sources = ref([]);
@@ -541,22 +542,23 @@ const stepTitle = (step) => {
 // Big tables belong on the command line — the dashboard request can time out.
 const copyCli = async (mapping) => {
     const command = cliCommandFor(mapping);
-    try {
-        await navigator.clipboard.writeText(command);
+    if (await copyText(command)) {
         emit('notify', { text: t('migrationTool.cliCopied') });
-    } catch (e) {
-        emit('notify', { text: t('migrationTool.cliCopyFailed', { command }), color: 'warning' });
+        return;
     }
+    // Copying is barred here (no clipboard permission, or an origin the
+    // browser does not call secure), so put the command somewhere the user
+    // can select it instead of hiding it in a toast that fades.
+    await dialog.warning(t('migrationTool.cliCopyFailed', { command }));
 };
 // Every import in this step, one command per line, to run back to back.
 const copyStepCli = async (group) => {
     const commands = cliCommandsFor(group.rows.map(row => row.mapping));
-    try {
-        await navigator.clipboard.writeText(commands);
+    if (await copyText(commands)) {
         emit('notify', { text: t('migrationTool.cliStepCopied', { count: group.rows.length }) });
-    } catch (e) {
-        emit('notify', { text: t('migrationTool.cliCopyFailed', { command: commands }), color: 'warning' });
+        return;
     }
+    await dialog.warning(t('migrationTool.cliCopyFailed', { command: commands }));
 };
 
 const sampleFor = (column) => {
@@ -794,6 +796,10 @@ const run = async (mapping) => {
     });
     if (!ok) return;
     runningId.value = mapping.id;
+    // Say the import is starting before asking for it. The request that starts
+    // it can hold on for as long as the import takes, and the run has to be
+    // on screen for all of that, not only once it is over.
+    emit('run-starting', mapping);
     try {
         const { data } = await axios.post(`/api/admin/migrations/mappings/${mapping.id}/run`);
         emit('run', data.batchId);
@@ -801,7 +807,9 @@ const run = async (mapping) => {
         await fetchAll();
         emit('changed');
     } catch (e) {
-        emit('notify', { text: e.response?.data?.message || e.message, color: 'error' });
+        const message = e.response?.data?.message || e.message;
+        emit('run-failed', message);
+        emit('notify', { text: message, color: 'error' });
     } finally {
         runningId.value = null;
     }

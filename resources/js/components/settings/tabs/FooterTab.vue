@@ -495,7 +495,7 @@ function duplicateWidget(widget) {
       const newWidget = {
         ...widget,
         id: undefined,
-        title: `${widget.title} (${t('common.copy')})`,
+        title: `${widget.title} (${t('settings.footer.copySuffix')})`,
         order: widgets.value.length + 1,
       };
       await footerStore.createWidget(newWidget);

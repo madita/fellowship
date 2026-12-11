@@ -1184,6 +1184,58 @@ class MigrationToolTest extends TestCase
     }
 
     /**
+     * With the sync queue driver an import runs inside the request that starts
+     * it, so that request does not answer until the import is over — and its
+     * batch id comes with the answer. The log row is written before the job is
+     * handed over, though, so this endpoint can name the batch while the
+     * starting request is still open. That is what lets the screen report an
+     * import from the moment its button is pressed.
+     */
+    public function test_the_active_endpoint_names_a_batch_before_its_run_is_over(): void
+    {
+        $mapping = $this->createEventsMapping($this->createSource());
+
+        $log = fn (string $status) => MigrationLog::create([
+            'batch_id'       => (string) Str::uuid(),
+            'migration_key'  => GenericImportJob::migrationKeyFor($mapping->id),
+            'migration_name' => $mapping->name,
+            'status'         => $status,
+        ]);
+
+        $done    = $log('completed');
+        $older   = $log('running');
+        // A row is created as pending before its job is dispatched.
+        $queued  = $log('pending');
+
+        $active = $this->actingAs($this->admin, 'sanctum')
+            ->getJson('/api/admin/migrations/active')
+            ->assertOk()
+            ->json('batches');
+
+        // Newest first, so the box that is still waiting for an id takes the
+        // batch that was just created rather than one already being watched.
+        $this->assertSame([$queued->batch_id, $older->batch_id], $active);
+        $this->assertNotContains($done->batch_id, $active);
+    }
+
+    /**
+     * Whether an import ties up the request that starts it is something the
+     * screen says out loud: it is what makes a long import look hung.
+     */
+    public function test_the_overview_reports_whether_imports_run_in_the_request(): void
+    {
+        config(['queue.default' => 'sync']);
+        $this->assertTrue(
+            $this->actingAs($this->admin, 'sanctum')->getJson('/api/admin/migrations')->json('queue_sync')
+        );
+
+        config(['queue.default' => 'database']);
+        $this->assertFalse(
+            $this->actingAs($this->admin, 'sanctum')->getJson('/api/admin/migrations')->json('queue_sync')
+        );
+    }
+
+    /**
      * The history list feeds "Recent Batches". It reported every finished batch
      * as still running, because MySQL returns COUNT() as an int and SUM() as a
      * string and the status check compared the two strictly. Sqlite returns both

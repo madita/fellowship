@@ -143,6 +143,7 @@ import { ref, computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import axios from 'axios'
 import { useDialog } from '@/composables/useDialog.js'
+import { copyText } from '@/utils/clipboard.js'
 import UserAvatar from '../common/UserAvatar.vue'
 import EmptyState from '../common/EmptyState.vue'
 
@@ -208,17 +209,15 @@ export default {
     }
 
     const copyLink = async () => {
-      try {
-        await navigator.clipboard.writeText(shareLink.value)
+      if (await copyText(shareLink.value)) {
         copied.value = true
         setTimeout(() => copied.value = false, 2000)
-      } catch (error) {
-        // Fallback for older browsers
-        linkInput.value?.$el?.querySelector('input')?.select()
-        document.execCommand('copy')
-        copied.value = true
-        setTimeout(() => copied.value = false, 2000)
+        return
       }
+      // Nothing left to try. Once the message is away, select the link in
+      // its field so the user only has to press the copy key.
+      await dialog.warning(t('errors.copyFailed'))
+      linkInput.value?.$el?.querySelector('input')?.select()
     }
 
     const searchUsers = () => {

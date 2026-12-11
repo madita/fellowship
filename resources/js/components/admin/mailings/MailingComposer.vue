@@ -440,6 +440,7 @@
 <script>
 import axios from 'axios';
 import { useMailingStore } from '@/store/mailingStore.js';
+import { copyText } from '@/utils/clipboard.js';
 import SimpleEditor from '@/components/common/tiptap/SimpleEditor.vue';
 
 const COUNT_DEBOUNCE_MS = 400;
@@ -787,10 +788,13 @@ export default {
             return `{{ ${name} }}`;
         },
 
-        copyPlaceholder(name) {
-            if (navigator.clipboard?.writeText) {
-                navigator.clipboard.writeText(this.placeholder(name)).catch(() => {});
+        async copyPlaceholder(name) {
+            const placeholder = this.placeholder(name);
+            if (await copyText(placeholder)) {
+                this.$dialog.success(this.$t('success.copied'));
+                return;
             }
+            this.$dialog.warning(`${this.$t('errors.copyFailed')}\n\n${placeholder}`);
         },
 
         payload() {

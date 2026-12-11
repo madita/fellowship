@@ -839,6 +839,7 @@ import PageHeader from '../../components/common/PageHeader.vue';
 import EmptyState from '../../components/common/EmptyState.vue';
 import ModelTranslationsTab from '@/components/admin/ModelTranslationsTab.vue';
 import { useDialog } from '@/composables/useDialog.js';
+import { copyText } from '@/utils/clipboard.js';
 
 const { t } = useI18n();
 const dialog = useDialog();
@@ -1190,11 +1191,13 @@ const generateReport = async () => {
     }
 };
 
-const copyMarkdownReport = () => {
-    if (reportData.value?.markdown_report) {
-        navigator.clipboard.writeText(reportData.value.markdown_report);
+const copyMarkdownReport = async () => {
+    if (!reportData.value?.markdown_report) return;
+    if (await copyText(reportData.value.markdown_report)) {
         showSnackbar(t('translationManager.markdownReportCopied'));
+        return;
     }
+    showSnackbar(t('errors.copyFailed'), 'warning');
 };
 
 const downloadJsonReport = () => {
@@ -1218,16 +1221,21 @@ const formatSuggestedTranslations = () => {
     return lines.join('\n');
 };
 
-const copySuggestedTranslations = () => {
-    const text = formatSuggestedTranslations();
-    navigator.clipboard.writeText(text);
-    showSnackbar(t('translationManager.suggestedTranslationsCopied'));
+const copySuggestedTranslations = async () => {
+    if (await copyText(formatSuggestedTranslations())) {
+        showSnackbar(t('translationManager.suggestedTranslationsCopied'));
+        return;
+    }
+    showSnackbar(t('errors.copyFailed'), 'warning');
 };
 
-const copyChange = (change) => {
+const copyChange = async (change) => {
     const text = `File: ${change.file}:${change.line}\nKey: ${change.suggested_key}\nOriginal: ${change.original}\nSuggested: ${change.suggested_fix}`;
-    navigator.clipboard.writeText(text);
-    showSnackbar(t('translationManager.changeCopied'));
+    if (await copyText(text)) {
+        showSnackbar(t('translationManager.changeCopied'));
+        return;
+    }
+    showSnackbar(t('errors.copyFailed'), 'warning');
 };
 
 const createLocale = async () => {
