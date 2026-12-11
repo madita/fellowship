@@ -177,6 +177,7 @@
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useDialog } from '@/composables/useDialog.js';
+import { copyText } from '@/utils/clipboard.js';
 
 const { t } = useI18n();
 const dialog = useDialog();
@@ -247,12 +248,11 @@ const formatPropertyValue = (value) => {
 };
 
 const copyUrl = async () => {
-    try {
-        await navigator.clipboard.writeText(props.media.url);
-        // You could emit an event to show a snackbar notification
-    } catch (error) {
-        console.error('Failed to copy URL:', error);
+    if (await copyText(props.media.url)) {
+        await dialog.success(t('success.copied'));
+        return;
     }
+    await dialog.warning(t('errors.copyFailed'));
 };
 
 const confirmDelete = async () => {

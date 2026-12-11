@@ -13,20 +13,17 @@
 | Copy Label Component
 |---------------------------------------------------------------------
 |
-| Copy to clipboard with the plugin clipboard `this.$clipboard`
+| Text that copies itself when clicked, via `utils/clipboard.js`.
 |
 */
+import { copyText } from '@/utils/clipboard.js';
+
 export default {
   props: {
     // Text to copy to clipboard
     text: {
       type: String,
       default: ''
-    },
-    // Text to show on toast
-    toastText: {
-      type: String,
-      default: 'Copied to clipboard!'
     },
     /**
      * CSS animation with animate.css
@@ -39,21 +36,25 @@ export default {
   },
   data() {
     return {
-      tooltip: 'Copy',
+      tooltip: this.$t('commonComponents.copy.copy'),
       timeout: null
     }
   },
-  beforeDestroy() {
+  beforeUnmount() {
     if (this.timeout) clearTimeout(this.timeout)
   },
   methods: {
-    copy() {
+    async copy() {
       this.$animate(this.$refs.copylabel, this.animation)
-      this.$clipboard(this.text, this.toastText)
-      this.tooltip = 'Copied!'
 
+      if (!(await copyText(this.text))) {
+        this.$dialog.warning(this.$t('errors.copyFailed'))
+        return
+      }
+
+      this.tooltip = this.$t('commonComponents.copy.copied')
       this.timeout = setTimeout(() => {
-        this.tooltip = 'Copy'
+        this.tooltip = this.$t('commonComponents.copy.copy')
       }, 2000)
     }
   }

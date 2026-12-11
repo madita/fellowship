@@ -310,6 +310,7 @@
 <script>
 import { useUserStore } from "@/store/userStore.js";
 import { formatDate as formatDateUtil } from '@/plugins/formatDate.js';
+import { copyText } from '@/utils/clipboard.js';
 import axios from 'axios';
 import PageHeader from '@/components/common/PageHeader.vue';
 import EmptyState from '@/components/common/EmptyState.vue';
@@ -460,11 +461,14 @@ export default {
             this.$router.push(`${this.$route.path}/${slug}/edit`);
         },
 
-        sharePage(slug) {
+        async sharePage(slug) {
             const url = `${window.location.origin}${this.$route.path}/${slug}`;
-            navigator.clipboard.writeText(url).then(() => {
+            if (await copyText(url)) {
                 this.$dialog.success(this.$t('wiki.linkCopied'));
-            });
+                return;
+            }
+            // Copying is barred, so show the link to select instead.
+            this.$dialog.warning(`${this.$t('errors.copyFailed')}\n\n${url}`);
         },
 
         async deletePage(id) {
