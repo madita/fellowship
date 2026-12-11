@@ -134,27 +134,6 @@ class MigrationController extends Controller
         ]);
     }
 
-    /**
-     * Start migrations (dispatches jobs to queue).
-     */
-    /**
-     * The batches that are pending or running, newest first.
-     *
-     * A run writes its log row before the job is handed over, so this answers
-     * "what did I just start?" even while the starting request is still open —
-     * which is how it is with the sync queue driver, where the import runs
-     * inside that request.
-     */
-    private function activeBatchIds()
-    {
-        // Newest first: after a reload the screen should pick up the run that
-        // is going on now, not whichever batch the database listed first.
-        return MigrationLog::whereIn('status', ['pending', 'running'])
-            ->groupBy('batch_id')
-            ->orderByRaw('MAX(id) desc')
-            ->pluck('batch_id');
-    }
-
     public function active(): JsonResponse
     {
         return response()->json([
@@ -1126,6 +1105,27 @@ class MigrationController extends Controller
             'moved_categories' => $moved,
             'locked_threads'   => $locked,
         ]);
+    }
+
+    /**
+     * Start migrations (dispatches jobs to queue).
+     */
+    /**
+     * The batches that are pending or running, newest first.
+     *
+     * A run writes its log row before the job is handed over, so this answers
+     * "what did I just start?" even while the starting request is still open —
+     * which is how it is with the sync queue driver, where the import runs
+     * inside that request.
+     */
+    private function activeBatchIds()
+    {
+        // Newest first: after a reload the screen should pick up the run that
+        // is going on now, not whichever batch the database listed first.
+        return MigrationLog::whereIn('status', ['pending', 'running'])
+            ->groupBy('batch_id')
+            ->orderByRaw('MAX(id) desc')
+            ->pluck('batch_id');
     }
 
     // ------------------------------------------------------------------
