@@ -50,7 +50,7 @@
                             <event-location-display :location="event.location" map />
                         </div>
 
-                        <div v-html="event.description"></div>
+                        <rich-content :content="event.description" />
 
                         <!-- Anything linked to this event: wiki pages,
                              albums, threads -->
@@ -150,6 +150,7 @@ import { useSettingsStore } from '@/store/settingStore.js'
 //import EventDatePicker from '@/components/event/EventDatePicker.vue'
 import UserAvatar from '@/components/common/UserAvatar.vue'
 import PageHeader from '@/components/common/PageHeader.vue'
+import RichContent from '@/components/common/RichContent.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import EventLocationDisplay from '@/components/event/EventLocationDisplay.vue'
 import RelatedContentList from '@/components/common/RelatedContentList.vue'

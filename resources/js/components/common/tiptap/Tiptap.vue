@@ -1,522 +1,126 @@
 <template>
-    <div class="tiptap-editor">
-        <!-- Toolbar -->
-        <div v-if="editorReady && editor && type === 'full'" class="editor-toolbar">
-            <!-- Text Formatting Group -->
-            <div class="toolbar-group">
-                <v-tooltip :text="$t('editor.bold')" location="bottom">
-                    <template v-slot:activator="{ props }">
-                        <v-btn
-                            v-bind="props"
-                            :class="{ 'is-active': editor.isActive('bold') }"
-                            icon
-                            size="small"
-                            variant="text"
-                            @click="editor.chain().focus().toggleBold().run()"
-                        >
-                            <v-icon>mdi-format-bold</v-icon>
-                        </v-btn>
-                    </template>
-                </v-tooltip>
+    <div
+        class="tiptap-editor"
+        :class="{
+            'tiptap-editor--focused': focused,
+            'tiptap-editor--readonly': readonly,
+        }"
+    >
+        <editor-toolbar
+            v-if="editorReady && editor && !readonly"
+            :editor="editor"
+            :mode="type"
+            :footnotes="footnotes"
+            @link="openLinkDialog"
+            @image="addImage"
+            @footnote="openFootnoteDialog()"
+        />
 
-                <v-tooltip :text="$t('editor.italic')" location="bottom">
-                    <template v-slot:activator="{ props }">
-                        <v-btn
-                            v-bind="props"
-                            :class="{ 'is-active': editor.isActive('italic') }"
-                            icon
-                            size="small"
-                            variant="text"
-                            @click="editor.chain().focus().toggleItalic().run()"
-                        >
-                            <v-icon>mdi-format-italic</v-icon>
-                        </v-btn>
-                    </template>
-                </v-tooltip>
-
-                <v-tooltip :text="$t('editor.strikeThrough')" location="bottom">
-                    <template v-slot:activator="{ props }">
-                        <v-btn
-                            v-bind="props"
-                            :class="{ 'is-active': editor.isActive('strike') }"
-                            icon
-                            size="small"
-                            variant="text"
-                            @click="editor.chain().focus().toggleStrike().run()"
-                        >
-                            <v-icon>mdi-format-strikethrough-variant</v-icon>
-                        </v-btn>
-                    </template>
-                </v-tooltip>
-
-                <v-tooltip :text="$t('editor.code')" location="bottom">
-                    <template v-slot:activator="{ props }">
-                        <v-btn
-                            v-bind="props"
-                            :class="{ 'is-active': editor.isActive('code') }"
-                            icon
-                            size="small"
-                            variant="text"
-                            @click="editor.chain().focus().toggleCode().run()"
-                        >
-                            <v-icon>mdi-code-tags</v-icon>
-                        </v-btn>
-                    </template>
-                </v-tooltip>
-
-                <v-tooltip :text="$t('editor.clearFormatting')" location="bottom">
-                    <template v-slot:activator="{ props }">
-                        <v-btn
-                            v-bind="props"
-                            icon
-                            size="small"
-                            variant="text"
-                            @click="editor.chain().focus().clearNodes().run()"
-                        >
-                            <v-icon>mdi-format-clear</v-icon>
-                        </v-btn>
-                    </template>
-                </v-tooltip>
-            </div>
-
-            <v-divider vertical class="toolbar-divider" />
-
-            <!-- Headings Dropdown -->
-            <div class="toolbar-group">
-                <v-menu>
-                    <template v-slot:activator="{ props }">
-                        <v-btn
-                            v-bind="props"
-                            variant="text"
-                            size="small"
-                            append-icon="mdi-chevron-down"
-                        >
-                            <v-icon class="mr-1">mdi-format-header-pound</v-icon>
-                            {{ $t('editor.heading') }}
-                        </v-btn>
-                    </template>
-                    <v-list density="compact">
-                        <v-list-item
-                            :class="{ 'is-active': editor.isActive('paragraph') }"
-                            @click="editor.chain().focus().setParagraph().run()"
-                        >
-                            <template v-slot:prepend>
-                                <v-icon>mdi-format-pilcrow</v-icon>
-                            </template>
-                            <v-list-item-title>{{ $t('editor.paragraph') }}</v-list-item-title>
-                        </v-list-item>
-                        <v-list-item
-                            v-for="level in 6"
-                            :key="level"
-                            :class="{ 'is-active': editor.isActive('heading', { level }) }"
-                            @click="editor.chain().focus().toggleHeading({ level }).run()"
-                        >
-                            <template v-slot:prepend>
-                                <v-icon>{{ `mdi-format-header-${level}` }}</v-icon>
-                            </template>
-                            <v-list-item-title>{{ $t('editor.headingLevel', { level }) }}</v-list-item-title>
-                        </v-list-item>
-                    </v-list>
-                </v-menu>
-            </div>
-
-            <v-divider vertical class="toolbar-divider" />
-
-            <!-- Lists and Blocks -->
-            <div class="toolbar-group">
-                <v-tooltip :text="$t('editor.bulletList')" location="bottom">
-                    <template v-slot:activator="{ props }">
-                        <v-btn
-                            v-bind="props"
-                            :class="{ 'is-active': editor.isActive('bulletList') }"
-                            icon
-                            size="small"
-                            variant="text"
-                            @click="editor.chain().focus().toggleBulletList().run()"
-                        >
-                            <v-icon>mdi-format-list-bulleted</v-icon>
-                        </v-btn>
-                    </template>
-                </v-tooltip>
-
-                <v-tooltip :text="$t('editor.numberedList')" location="bottom">
-                    <template v-slot:activator="{ props }">
-                        <v-btn
-                            v-bind="props"
-                            :class="{ 'is-active': editor.isActive('orderedList') }"
-                            icon
-                            size="small"
-                            variant="text"
-                            @click="editor.chain().focus().toggleOrderedList().run()"
-                        >
-                            <v-icon>mdi-format-list-numbered</v-icon>
-                        </v-btn>
-                    </template>
-                </v-tooltip>
-
-                <v-tooltip :text="$t('editor.quote')" location="bottom">
-                    <template v-slot:activator="{ props }">
-                        <v-btn
-                            v-bind="props"
-                            :class="{ 'is-active': editor.isActive('blockquote') }"
-                            icon
-                            size="small"
-                            variant="text"
-                            @click="editor.chain().focus().toggleBlockquote().run()"
-                        >
-                            <v-icon>mdi-format-quote-close</v-icon>
-                        </v-btn>
-                    </template>
-                </v-tooltip>
-
-                <v-tooltip :text="$t('editor.codeBlock')" location="bottom">
-                    <template v-slot:activator="{ props }">
-                        <v-btn
-                            v-bind="props"
-                            :class="{ 'is-active': editor.isActive('codeBlock') }"
-                            icon
-                            size="small"
-                            variant="text"
-                            @click="editor.chain().focus().toggleCodeBlock().run()"
-                        >
-                            <v-icon>mdi-code-braces</v-icon>
-                        </v-btn>
-                    </template>
-                </v-tooltip>
-            </div>
-
-            <v-divider vertical class="toolbar-divider" />
-
-            <!-- Links and Media -->
-            <div class="toolbar-group">
-                <v-tooltip :text="$t('editor.addLink')" location="bottom">
-                    <template v-slot:activator="{ props }">
-                        <v-btn
-                            v-bind="props"
-                            :class="{ 'is-active': editor.isActive('link') }"
-                            icon
-                            size="small"
-                            variant="text"
-                            @click="setLink"
-                        >
-                            <v-icon>mdi-link</v-icon>
-                        </v-btn>
-                    </template>
-                </v-tooltip>
-
-                <v-tooltip :text="$t('editor.removeLink')" location="bottom">
-                    <template v-slot:activator="{ props }">
-                        <v-btn
-                            v-bind="props"
-                            :disabled="!editor.isActive('link')"
-                            icon
-                            size="small"
-                            variant="text"
-                            @click="editor.chain().focus().unsetLink().run()"
-                        >
-                            <v-icon>mdi-link-off</v-icon>
-                        </v-btn>
-                    </template>
-                </v-tooltip>
-
-                <v-tooltip :text="$t('editor.addImage')" location="bottom">
-                    <template v-slot:activator="{ props }">
-                        <v-btn
-                            v-bind="props"
-                            icon
-                            size="small"
-                            variant="text"
-                            @click="addImage"
-                        >
-                            <v-icon>mdi-image</v-icon>
-                        </v-btn>
-                    </template>
-                </v-tooltip>
-            </div>
-
-            <v-divider vertical class="toolbar-divider" />
-
-            <!-- Table Dropdown -->
-            <div class="toolbar-group">
-                <v-menu>
-                    <template v-slot:activator="{ props }">
-                        <v-btn
-                            v-bind="props"
-                            variant="text"
-                            size="small"
-                            append-icon="mdi-chevron-down"
-                        >
-                            <v-icon class="mr-1">mdi-table</v-icon>
-                            {{ $t('editor.table') }}
-                        </v-btn>
-                    </template>
-                    <v-list density="compact" class="table-menu">
-                        <!-- Insert Table -->
-                        <v-list-item @click="insertTable">
-                            <template v-slot:prepend>
-                                <v-icon>mdi-table-plus</v-icon>
-                            </template>
-                            <v-list-item-title>{{ $t('editor.insertTable') }}</v-list-item-title>
-                        </v-list-item>
-
-                        <v-divider v-if="editor.isActive('table')" />
-
-                        <!-- Column Operations -->
-                        <template v-if="editor.isActive('table')">
-                            <v-list-subheader>{{ $t('editor.columns') }}</v-list-subheader>
-                            <v-list-item @click="editor.chain().focus().addColumnBefore().run()">
-                                <template v-slot:prepend>
-                                    <v-icon>mdi-table-column-plus-before</v-icon>
-                                </template>
-                                <v-list-item-title>{{ $t('editor.addColumnBefore') }}</v-list-item-title>
-                            </v-list-item>
-                            <v-list-item @click="editor.chain().focus().addColumnAfter().run()">
-                                <template v-slot:prepend>
-                                    <v-icon>mdi-table-column-plus-after</v-icon>
-                                </template>
-                                <v-list-item-title>{{ $t('editor.addColumnAfter') }}</v-list-item-title>
-                            </v-list-item>
-                            <v-list-item @click="editor.chain().focus().deleteColumn().run()">
-                                <template v-slot:prepend>
-                                    <v-icon>mdi-table-column-remove</v-icon>
-                                </template>
-                                <v-list-item-title>{{ $t('editor.deleteColumn') }}</v-list-item-title>
-                            </v-list-item>
-
-                            <v-divider />
-
-                            <!-- Row Operations -->
-                            <v-list-subheader>{{ $t('editor.rows') }}</v-list-subheader>
-                            <v-list-item @click="editor.chain().focus().addRowBefore().run()">
-                                <template v-slot:prepend>
-                                    <v-icon>mdi-table-row-plus-before</v-icon>
-                                </template>
-                                <v-list-item-title>{{ $t('editor.addRowBefore') }}</v-list-item-title>
-                            </v-list-item>
-                            <v-list-item @click="editor.chain().focus().addRowAfter().run()">
-                                <template v-slot:prepend>
-                                    <v-icon>mdi-table-row-plus-after</v-icon>
-                                </template>
-                                <v-list-item-title>{{ $t('editor.addRowAfter') }}</v-list-item-title>
-                            </v-list-item>
-                            <v-list-item @click="editor.chain().focus().deleteRow().run()">
-                                <template v-slot:prepend>
-                                    <v-icon>mdi-table-row-remove</v-icon>
-                                </template>
-                                <v-list-item-title>{{ $t('editor.deleteRow') }}</v-list-item-title>
-                            </v-list-item>
-
-                            <v-divider />
-
-                            <!-- Cell Operations -->
-                            <v-list-subheader>{{ $t('editor.cells') }}</v-list-subheader>
-                            <v-list-item @click="editor.chain().focus().mergeCells().run()">
-                                <template v-slot:prepend>
-                                    <v-icon>mdi-table-merge-cells</v-icon>
-                                </template>
-                                <v-list-item-title>{{ $t('editor.mergeCells') }}</v-list-item-title>
-                            </v-list-item>
-                            <v-list-item @click="editor.chain().focus().splitCell().run()">
-                                <template v-slot:prepend>
-                                    <v-icon>mdi-table-split-cell</v-icon>
-                                </template>
-                                <v-list-item-title>{{ $t('editor.splitCell') }}</v-list-item-title>
-                            </v-list-item>
-                            <v-list-item @click="editor.chain().focus().toggleHeaderRow().run()">
-                                <template v-slot:prepend>
-                                    <v-icon>mdi-table-headers-eye</v-icon>
-                                </template>
-                                <v-list-item-title>{{ $t('editor.toggleHeaderRow') }}</v-list-item-title>
-                            </v-list-item>
-
-                            <v-divider />
-
-                            <!-- Delete Table -->
-                            <v-list-item @click="editor.chain().focus().deleteTable().run()" class="text-error">
-                                <template v-slot:prepend>
-                                    <v-icon color="error">mdi-table-remove</v-icon>
-                                </template>
-                                <v-list-item-title>{{ $t('editor.deleteTable') }}</v-list-item-title>
-                            </v-list-item>
-                        </template>
-                    </v-list>
-                </v-menu>
-            </div>
-
-            <v-divider vertical class="toolbar-divider" />
-
-            <!-- Utility Actions -->
-            <div class="toolbar-group">
-                <v-tooltip :text="$t('editor.horizontalRule')" location="bottom">
-                    <template v-slot:activator="{ props }">
-                        <v-btn
-                            v-bind="props"
-                            icon
-                            size="small"
-                            variant="text"
-                            @click="editor.chain().focus().setHorizontalRule().run()"
-                        >
-                            <v-icon>mdi-minus</v-icon>
-                        </v-btn>
-                    </template>
-                </v-tooltip>
-
-                <v-tooltip :text="$t('editor.lineBreak')" location="bottom">
-                    <template v-slot:activator="{ props }">
-                        <v-btn
-                            v-bind="props"
-                            icon
-                            size="small"
-                            variant="text"
-                            @click="editor.chain().focus().setHardBreak().run()"
-                        >
-                            <v-icon>mdi-keyboard-return</v-icon>
-                        </v-btn>
-                    </template>
-                </v-tooltip>
-            </div>
-
-            <v-spacer />
-
-            <!-- Undo/Redo -->
-            <div class="toolbar-group">
-                <v-tooltip :text="$t('editor.undo')" location="bottom">
-                    <template v-slot:activator="{ props }">
-                        <v-btn
-                            v-bind="props"
-                            :disabled="!editor.can().undo()"
-                            icon
-                            size="small"
-                            variant="text"
-                            @click="editor.chain().focus().undo().run()"
-                        >
-                            <v-icon>mdi-undo</v-icon>
-                        </v-btn>
-                    </template>
-                </v-tooltip>
-
-                <v-tooltip :text="$t('editor.redo')" location="bottom">
-                    <template v-slot:activator="{ props }">
-                        <v-btn
-                            v-bind="props"
-                            :disabled="!editor.can().redo()"
-                            icon
-                            size="small"
-                            variant="text"
-                            @click="editor.chain().focus().redo().run()"
-                        >
-                            <v-icon>mdi-redo</v-icon>
-                        </v-btn>
-                    </template>
-                </v-tooltip>
-            </div>
-        </div>
-
-        <!-- Editor Content -->
         <div class="editor-content-wrapper">
+            <div v-if="showPlaceholder" class="editor-placeholder">{{ placeholder }}</div>
             <editor-content :editor="editor" />
         </div>
 
-        <!-- Bubble Menu -->
+        <div v-if="editorReady && editor" class="editor-footer">
+            <!-- The notes of this text, in the order they are referred to. The
+                 numbers in the text are small on purpose, so the notes
+                 themselves are readable and reachable from down here. -->
+            <div v-if="footnotes && footnoteList.length" class="footnote-panel">
+                <button type="button" class="footnote-panel__header" @click="footnotePanelOpen = !footnotePanelOpen">
+                    <v-icon size="18" class="mr-2">mdi-note-text-outline</v-icon>
+                    <span class="text-caption font-weight-medium">
+                        {{ $t('editor.footnoteCount', footnoteList.length) }}
+                    </span>
+                    <v-icon size="18" class="footnote-panel__chevron">{{ footnotePanelOpen ? 'mdi-chevron-up' : 'mdi-chevron-down' }}</v-icon>
+                </button>
+
+                <v-expand-transition>
+                    <ol v-show="footnotePanelOpen" class="footnote-panel__list">
+                        <li v-for="note in footnoteList" :key="note.pos" class="footnote-panel__item">
+                            <button
+                                type="button"
+                                class="footnote-panel__text"
+                                :title="$t('editor.footnoteGoTo')"
+                                @click="goToFootnote(note)"
+                            >
+                                <span v-if="note.html" v-html="note.html" />
+                                <span v-else>{{ $t('editor.footnoteEmpty') }}</span>
+                            </button>
+                            <v-btn
+                                icon="mdi-pencil-outline"
+                                size="x-small"
+                                variant="text"
+                                :title="$t('editor.editFootnote')"
+                                :disabled="readonly"
+                                @click="openFootnoteDialog(note)"
+                            />
+                            <v-btn
+                                icon="mdi-delete-outline"
+                                size="x-small"
+                                variant="text"
+                                :title="$t('editor.removeFootnote')"
+                                :disabled="readonly"
+                                @click="removeFootnoteAt(note.pos)"
+                            />
+                        </li>
+                    </ol>
+                </v-expand-transition>
+            </div>
+
+            <!-- How much has been written, and how much is left where that is
+                 capped. Shown while writing, not only once the cap is near. -->
+            <div
+                class="editor-status"
+                :class="{
+                    'editor-status--warning': limit && characters >= limit * 0.9 && characters < limit,
+                    'editor-status--error': limit && characters >= limit,
+                }"
+            >
+                <span class="text-caption text-medium-emphasis">
+                    {{ $t('editor.wordCount', words) }}
+                </span>
+                <v-spacer />
+                <div v-if="limit" class="d-flex align-center ga-2">
+                    <v-progress-circular
+                        :model-value="Math.min(percentage, 100)"
+                        :color="percentage >= 100 ? 'error' : percentage >= 90 ? 'warning' : 'primary'"
+                        size="16"
+                        width="2"
+                    />
+                    <span class="text-caption">{{ characters }}/{{ limit }}</span>
+                </div>
+                <span v-else class="text-caption text-medium-emphasis">
+                    {{ $t('editor.characterCount', characters) }}
+                </span>
+            </div>
+        </div>
+
+        <!-- Bubble Menu: what a selection is usually for -->
         <bubble-menu
+            v-if="editorReady && editor && !readonly"
             :editor="editor"
             :tippy-options="{ duration: 100, placement: 'top' }"
-            v-if="editorReady && editor"
             class="bubble-menu"
         >
             <v-card class="bubble-menu-content" elevation="8">
-                <div class="d-flex pa-1">
+                <div class="d-flex pa-1 ga-1">
                     <v-btn
-                        :class="{ 'is-active': editor.isActive('bold') }"
+                        v-for="action in bubbleActions"
+                        :key="action.key"
+                        :class="{ 'is-active': action.active }"
+                        :title="action.label"
                         icon
                         size="small"
                         variant="text"
-                        @click="editor.chain().focus().toggleBold().run()"
+                        @click="action.run()"
                     >
-                        <v-icon size="16">mdi-format-bold</v-icon>
-                    </v-btn>
-                    <v-btn
-                        :class="{ 'is-active': editor.isActive('italic') }"
-                        icon
-                        size="small"
-                        variant="text"
-                        @click="editor.chain().focus().toggleItalic().run()"
-                    >
-                        <v-icon size="16">mdi-format-italic</v-icon>
-                    </v-btn>
-                    <v-btn
-                        :class="{ 'is-active': editor.isActive('strike') }"
-                        icon
-                        size="small"
-                        variant="text"
-                        @click="editor.chain().focus().toggleStrike().run()"
-                    >
-                        <v-icon size="16">mdi-format-strikethrough-variant</v-icon>
-                    </v-btn>
-                    <v-btn
-                        :class="{ 'is-active': editor.isActive('link') }"
-                        icon
-                        size="small"
-                        variant="text"
-                        @click="setLink"
-                    >
-                        <v-icon size="16">mdi-link</v-icon>
+                        <v-icon size="16">{{ action.icon }}</v-icon>
                     </v-btn>
                 </div>
             </v-card>
         </bubble-menu>
 
-        <!-- Character Count -->
-        <div
-            v-if="editorReady && editor && limit"
-            :class="[
-        'character-count',
-        { 'character-count--warning': editor.storage.characterCount.characters() >= limit * 0.9 },
-        { 'character-count--error': editor.storage.characterCount.characters() >= limit }
-      ]"
-        >
-            <div class="d-flex align-center">
-                <v-progress-circular
-                    :model-value="percentage"
-                    :color="percentage >= 90 ? 'error' : percentage >= 75 ? 'warning' : 'primary'"
-                    size="20"
-                    width="2"
-                    class="mr-2"
-                />
-                <span class="text-caption">
-          {{ editor.storage.characterCount.characters() }}/{{ limit }} {{ $t('editor.characters') }}
-        </span>
-            </div>
-        </div>
-
-        <!-- Link Dialog -->
-        <v-dialog v-model="showLinkDialog" max-width="400">
-            <v-card>
-                <v-card-title>{{ $t('editor.addLink') }}</v-card-title>
-                <v-card-text>
-                    <v-text-field
-                        v-model="linkUrl"
-                        :label="$t('editor.url')"
-                        :placeholder="$t('editor.urlPlaceholder')"
-                        variant="outlined"
-                        density="compact"
-                        autofocus
-                        @keyup.enter="confirmLink"
-                    />
-                </v-card-text>
-                <v-card-actions>
-                    <v-spacer />
-                    <v-btn @click="showLinkDialog = false">{{ $t('common.cancel') }}</v-btn>
-                    <v-btn color="primary" @click="confirmLink">{{ $t('editor.addLink') }}</v-btn>
-                </v-card-actions>
-            </v-card>
-        </v-dialog>
-
-        <!-- Media Picker Modal -->
-        <MediaPickerModal
-            v-model="showMediaPicker"
-            @select="onMediaSelect"
-        />
+        <editor-insert-dialogs ref="insertsRef" :editor="editor" />
     </div>
 </template>
 
@@ -533,16 +137,15 @@ import TableRow from '@tiptap/extension-table-row';
 import Link from '@tiptap/extension-link';
 import Image from '@tiptap/extension-image';
 
-// Import your custom mention extensions
-import WikiMention from './mention/WikiMention.js'
-import CustomMention from './mention/CustomMention.js'
-import HashtagMention from './mention/HashtagMention.js'
-import suggestion from './mention/suggestion.js'
-import hashtag from './mention/hashtag.js'
-import wiki from './mention/wiki.js'
-import MediaPickerModal from './MediaPickerModal.vue'
+import CustomMention from './mention/CustomMention.js';
+import suggestion from './mention/suggestion.js';
+import Footnote from './extensions/Footnote.js';
+import EditorToolbar from './EditorToolbar.vue';
+import EditorInsertDialogs from './EditorInsertDialogs.vue';
+import { collectFootnotes, noteDisplayHtml } from '@/utils/footnotes.js';
 
 const props = defineProps({
+    // 'full' is the whole toolbar, 'simple' the few controls a reply needs
     type: {
         type: String,
         default: 'full',
@@ -553,21 +156,34 @@ const props = defineProps({
     },
     limit: {
         type: Number,
-        default: null
-    }
+        default: null,
+    },
+    placeholder: {
+        type: String,
+        default: '',
+    },
+    readonly: {
+        type: Boolean,
+        default: false,
+    },
+    footnotes: {
+        type: Boolean,
+        default: true,
+    },
 });
 
 const emit = defineEmits(['update:modelValue']);
 
 const { t } = useI18n();
 
-const showLinkDialog = ref(false);
-const showMediaPicker = ref(false);
-const linkUrl = ref('');
+const insertsRef = ref(null);
+const footnotePanelOpen = ref(true);
+const focused = ref(false);
 const editorReady = ref(false);
 
 const editor = useEditor({
     content: props.modelValue,
+    editable: !props.readonly,
     onCreate: () => {
         editorReady.value = true;
     },
@@ -581,7 +197,7 @@ const editor = useEditor({
         TableCell,
         Image.configure({
             inline: false,
-            allowBase64: true
+            allowBase64: true,
         }),
         Link.configure({
             openOnClick: false,
@@ -593,82 +209,100 @@ const editor = useEditor({
             limit: props.limit,
         }),
         CustomMention.extend({
-            name: "mention",
+            name: 'mention',
         }).configure({
             HTMLAttributes: {
                 class: 'mention',
             },
             suggestion,
         }),
+        // Always on, button or not: a text that holds notes has to keep
+        // them when it passes through an editor that cannot add any.
+        Footnote.configure({
+            onEdit: target => openFootnoteDialog(target),
+        }),
     ],
     editorProps: {
         attributes: {
-            class: 'prose prose-sm sm:prose lg:prose-lg xl:prose-2xl mx-auto focus:outline-none',
+            class: 'tiptap-content',
         },
+        handleKeyDown: (view, event) => {
+            // The shortcut every editor has for a link
+            if ((event.metaKey || event.ctrlKey) && !event.altKey && (event.key || '').toLowerCase() === 'k') {
+                openLinkDialog();
+                return true;
+            }
+            return false;
+        },
+    },
+    onFocus: () => {
+        focused.value = true;
+    },
+    onBlur: () => {
+        focused.value = false;
     },
     onUpdate: ({ editor }) => {
         emit('update:modelValue', editor.getHTML());
     },
 });
 
+const characters = computed(() => (editorReady.value && editor.value)
+    ? editor.value.storage.characterCount.characters()
+    : 0);
+
+const words = computed(() => (editorReady.value && editor.value)
+    ? editor.value.storage.characterCount.words()
+    : 0);
+
 const percentage = computed(() => {
-    if (!props.limit || !editor.value) return 0;
-    return Math.round((100 / props.limit) * editor.value.storage.characterCount.characters());
+    if (!props.limit) return 0;
+    return Math.round((100 / props.limit) * characters.value);
 });
 
-const setLink = () => {
-    const previousUrl = editor.value.getAttributes('link').href;
-    linkUrl.value = previousUrl || '';
-    showLinkDialog.value = true;
+const showPlaceholder = computed(() => Boolean(props.placeholder)
+    && editorReady.value
+    && editor.value?.isEmpty);
+
+// Read from the document itself, so the list is never a copy that can drift
+const footnoteList = computed(() => ((editorReady.value && editor.value)
+    ? collectFootnotes(editor.value.state.doc)
+    : []).map(note => ({ ...note, html: noteDisplayHtml(note.text) })));
+
+const bubbleActions = computed(() => {
+    if (!editor.value) return [];
+    const chain = () => editor.value.chain().focus();
+
+    return [
+        { key: 'bold', icon: 'mdi-format-bold', label: t('editor.bold'), active: editor.value.isActive('bold'), run: () => chain().toggleBold().run() },
+        { key: 'italic', icon: 'mdi-format-italic', label: t('editor.italic'), active: editor.value.isActive('italic'), run: () => chain().toggleItalic().run() },
+        { key: 'strike', icon: 'mdi-format-strikethrough-variant', label: t('editor.strikeThrough'), active: editor.value.isActive('strike'), run: () => chain().toggleStrike().run() },
+        { key: 'link', icon: 'mdi-link-variant', label: t('editor.addLink'), active: editor.value.isActive('link'), run: () => openLinkDialog() },
+        ...(props.footnotes ? [{
+            key: 'footnote',
+            icon: 'mdi-note-text-outline',
+            label: t('editor.addFootnote'),
+            active: editor.value.isActive('footnote'),
+            run: () => openFootnoteDialog(),
+        }] : []),
+    ];
+});
+
+const openLinkDialog = () => insertsRef.value?.openLink();
+const addImage = () => insertsRef.value?.openMedia();
+const openFootnoteDialog = (note = null) => insertsRef.value?.openFootnote(note);
+
+const removeFootnoteAt = (pos) => {
+    editor.value.commands.removeFootnote(pos);
 };
 
-const confirmLink = () => {
-    if (linkUrl.value) {
-        editor.value
-            .chain()
-            .focus()
-            .extendMarkRange('link')
-            .setLink({ href: linkUrl.value })
-            .run();
-    } else {
-        editor.value.chain().focus().unsetLink().run();
-    }
-    showLinkDialog.value = false;
-    linkUrl.value = '';
-};
-
-const addImage = () => {
-    showMediaPicker.value = true;
-};
-
-const onMediaSelect = (imageData) => {
-    if (imageData.src) {
-        editor.value
-            .chain()
-            .focus()
-            .setImage({
-                src: imageData.src,
-                alt: imageData.alt || null
-            })
-            .run();
-    }
-};
-
-const insertTable = () => {
-    editor.value
-        .chain()
-        .focus()
-        .insertTable({ rows: 3, cols: 3, withHeaderRow: true })
-        .run();
+// From the list back to the place in the text the note belongs to
+const goToFootnote = (note) => {
+    editor.value.chain().focus().setNodeSelection(note.pos).scrollIntoView().run();
 };
 
 const focusEditor = () => {
-    // editor.commands.focus()
-    editor.value
-        .chain()
-        .focus()
-    // editor.value?.commands.focus()
-}
+    editor.value?.commands.focus();
+};
 
 watch(() => props.modelValue, (value) => {
     if (!editor.value) return;
@@ -679,166 +313,193 @@ watch(() => props.modelValue, (value) => {
     editor.value.commands.setContent(value, false);
 });
 
+watch(() => props.readonly, (value) => {
+    editor.value?.setEditable(!value);
+});
+
 onBeforeUnmount(() => {
     if (editor.value) {
         editor.value.destroy();
     }
 });
 
-defineExpose({ focusEditor });
+defineExpose({ focusEditor, focus: focusEditor });
 </script>
 
 <style scoped>
+/* No box, no line, no ring: the writing stands on the page by itself */
 .tiptap-editor {
-    border: 1px solid rgb(var(--v-border-color));
+    display: flex;
+    flex-direction: column;
     border-radius: 8px;
     background: rgb(var(--v-theme-surface));
-    overflow: hidden;
 }
 
-.editor-toolbar {
+.tiptap-editor--readonly {
+    background: rgba(var(--v-theme-on-surface), 0.02);
+}
+
+.editor-content-wrapper {
+    position: relative;
+}
+
+.editor-placeholder {
+    position: absolute;
+    top: 16px;
+    left: 16px;
+    right: 16px;
+    color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
+    pointer-events: none;
+}
+
+.editor-footer {
+    margin-top: 4px;
+}
+
+.footnote-panel__header {
     display: flex;
     align-items: center;
-    padding: 8px 12px;
-    background: rgb(var(--v-theme-surface-variant));
-    border-bottom: 1px solid rgb(var(--v-border-color));
-    flex-wrap: wrap;
-    gap: 4px;
+    width: 100%;
+    padding: 6px 12px;
+    color: inherit;
+    cursor: pointer;
 }
 
-.toolbar-group {
+.footnote-panel__chevron {
+    margin-left: auto;
+}
+
+.footnote-panel__header:hover {
+    background: rgba(var(--v-theme-on-surface), 0.04);
+}
+
+.footnote-panel__list {
+    margin: 0;
+    padding: 0 8px 8px 36px;
+}
+
+.footnote-panel__item {
     display: flex;
     align-items: center;
     gap: 2px;
 }
 
-.toolbar-divider {
-    height: 24px;
-    margin: 0 8px;
-    opacity: 0.3;
+.footnote-panel__item::marker {
+    color: rgb(var(--v-theme-primary));
+    font-weight: 600;
+    font-size: 0.8125rem;
 }
 
-.editor-content-wrapper {
-    min-height: 200px;
-    max-height: 500px;
-    overflow-y: auto;
+.footnote-panel__text {
+    flex: 1 1 auto;
+    padding: 2px 4px;
+    border-radius: 4px;
+    text-align: left;
+    font-size: 0.8125rem;
+    line-height: 1.5;
+    color: rgba(var(--v-theme-on-surface), var(--v-high-emphasis-opacity));
+    cursor: pointer;
+    overflow-wrap: anywhere;
+}
+
+.footnote-panel__text:hover {
+    background: rgba(var(--v-theme-primary), 0.08);
+    color: rgb(var(--v-theme-primary));
+}
+
+.editor-status {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 12px;
+}
+
+.editor-status--warning {
+    background: rgba(var(--v-theme-warning), 0.1);
+}
+
+.editor-status--error {
+    background: rgba(var(--v-theme-error), 0.1);
 }
 
 .bubble-menu-content {
     border-radius: 8px !important;
 }
 
-.character-count {
-    padding: 8px 12px;
-    background: rgb(var(--v-theme-surface-variant));
-    border-top: 1px solid rgb(var(--v-border-color));
-    display: flex;
-    justify-content: flex-end;
-}
-
-.character-count--warning {
-    background: rgba(var(--v-theme-warning), 0.1);
-}
-
-.character-count--error {
-    background: rgba(var(--v-theme-error), 0.1);
-}
-
 .v-btn.is-active {
-    background: rgb(var(--v-theme-primary)) !important;
-    color: rgb(var(--v-theme-on-primary)) !important;
-}
-
-.table-menu {
-    max-width: 250px;
-}
-
-/* Responsive toolbar */
-@media (max-width: 768px) {
-    .editor-toolbar {
-        flex-wrap: wrap;
-        padding: 6px 8px;
-    }
-
-    .toolbar-divider {
-        display: none;
-    }
-
-    .toolbar-group {
-        margin-bottom: 4px;
-    }
+    background: rgba(var(--v-theme-primary), 0.12);
+    color: rgb(var(--v-theme-primary));
 }
 </style>
 
 <style>
 /* ProseMirror Editor Styles */
-.ProseMirror {
+.tiptap-editor .ProseMirror {
     padding: 16px;
     outline: none;
-    min-height: 200px;
-    max-height: 500px;
-    overflow-y: auto;
+    min-height: 220px;
     line-height: 1.6;
     color: rgb(var(--v-theme-on-surface));
     caret-color: rgb(var(--v-theme-primary));
 }
 
-.ProseMirror:focus {
+.tiptap-editor .ProseMirror:focus,
+.tiptap-editor .ProseMirror:focus-visible {
     outline: none;
     border: none;
 }
 
-.ProseMirror > * + * {
+.tiptap-editor .ProseMirror > * + * {
     margin-top: 0.75em;
 }
 
-.ProseMirror h1,
-.ProseMirror h2,
-.ProseMirror h3,
-.ProseMirror h4,
-.ProseMirror h5,
-.ProseMirror h6 {
+.tiptap-editor .ProseMirror h1,
+.tiptap-editor .ProseMirror h2,
+.tiptap-editor .ProseMirror h3,
+.tiptap-editor .ProseMirror h4,
+.tiptap-editor .ProseMirror h5,
+.tiptap-editor .ProseMirror h6 {
     line-height: 1.1;
     margin-top: 2.5rem;
     margin-bottom: 1rem;
     font-weight: 600;
 }
 
-.ProseMirror h1 {
+.tiptap-editor .ProseMirror h1 {
     font-size: 2rem;
 }
 
-.ProseMirror h2 {
+.tiptap-editor .ProseMirror h2 {
     font-size: 1.75rem;
 }
 
-.ProseMirror h3 {
+.tiptap-editor .ProseMirror h3 {
     font-size: 1.5rem;
 }
 
-.ProseMirror h4 {
+.tiptap-editor .ProseMirror h4 {
     font-size: 1.25rem;
 }
 
-.ProseMirror h5 {
+.tiptap-editor .ProseMirror h5 {
     font-size: 1.125rem;
 }
 
-.ProseMirror h6 {
+.tiptap-editor .ProseMirror h6 {
     font-size: 1rem;
 }
 
-.ProseMirror ul,
-.ProseMirror ol {
+.tiptap-editor .ProseMirror ul,
+.tiptap-editor .ProseMirror ol {
     padding: 0 1rem;
     margin: 1rem 0;
 }
 
-.ProseMirror li {
+.tiptap-editor .ProseMirror li {
     margin: 0.25rem 0;
 }
 
-.ProseMirror code {
+.tiptap-editor .ProseMirror code {
     background-color: rgba(var(--v-theme-surface-variant), 0.8);
     color: rgb(var(--v-theme-primary));
     padding: 0.2rem 0.4rem;
@@ -847,7 +508,7 @@ defineExpose({ focusEditor });
     font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
 }
 
-.ProseMirror pre {
+.tiptap-editor .ProseMirror pre {
     background: rgb(var(--v-theme-surface-variant));
     color: rgb(var(--v-theme-on-surface));
     font-family: 'Monaco', 'Menlo', 'Ubuntu Mono', monospace;
@@ -857,51 +518,46 @@ defineExpose({ focusEditor });
     margin: 1rem 0;
 }
 
-.ProseMirror pre code {
+.tiptap-editor .ProseMirror pre code {
     color: inherit;
     padding: 0;
     background: none;
     font-size: 0.875rem;
 }
 
-.ProseMirror img {
+.tiptap-editor .ProseMirror img {
     max-width: 100%;
     height: auto;
     border-radius: 8px;
     margin: 1rem 0;
 }
 
-.ProseMirror blockquote {
-    padding-left: 1rem;
-    border-left: 4px solid rgb(var(--v-theme-primary));
+.tiptap-editor .ProseMirror blockquote {
     margin: 1rem 0;
+    padding: 0 0 0 1rem;
+    border-left: 3px solid rgba(var(--v-theme-primary), 0.5);
     font-style: italic;
-    background: rgba(var(--v-theme-primary), 0.05);
-    padding: 1rem;
-    border-radius: 0 8px 8px 0;
+    color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
 }
 
-.ProseMirror hr {
+.tiptap-editor .ProseMirror hr {
     border: none;
-    border-top: 2px solid rgba(var(--v-border-color), 0.5);
+    border-top: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
     margin: 2rem 0;
 }
 
 /* Table Styles */
-.ProseMirror table {
+.tiptap-editor .ProseMirror table {
     border-collapse: collapse;
     table-layout: fixed;
     width: 100%;
     margin: 1rem 0;
-    overflow: hidden;
-    border-radius: 8px;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
 }
 
-.ProseMirror td,
-.ProseMirror th {
+.tiptap-editor .ProseMirror td,
+.tiptap-editor .ProseMirror th {
     min-width: 1em;
-    border: 1px solid rgb(var(--v-border-color));
+    border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
     padding: 8px 12px;
     vertical-align: top;
     box-sizing: border-box;
@@ -909,14 +565,14 @@ defineExpose({ focusEditor });
     background: rgb(var(--v-theme-surface));
 }
 
-.ProseMirror th {
+.tiptap-editor .ProseMirror th {
     font-weight: 600;
     text-align: left;
     background: rgb(var(--v-theme-surface-variant));
     color: rgb(var(--v-theme-on-surface-variant));
 }
 
-.ProseMirror .selectedCell:after {
+.tiptap-editor .ProseMirror .selectedCell:after {
     z-index: 2;
     position: absolute;
     content: "";
@@ -928,7 +584,7 @@ defineExpose({ focusEditor });
     pointer-events: none;
 }
 
-.ProseMirror .column-resize-handle {
+.tiptap-editor .ProseMirror .column-resize-handle {
     position: absolute;
     right: -2px;
     top: 0;
@@ -940,34 +596,34 @@ defineExpose({ focusEditor });
     transition: opacity 0.2s;
 }
 
-.ProseMirror table:hover .column-resize-handle {
+.tiptap-editor .ProseMirror table:hover .column-resize-handle {
     opacity: 0.5;
 }
 
-.ProseMirror .tableWrapper {
+.tiptap-editor .ProseMirror .tableWrapper {
     overflow-x: auto;
     margin: 1rem 0;
 }
 
-.ProseMirror .resize-cursor {
+.tiptap-editor .ProseMirror .resize-cursor {
     cursor: ew-resize;
     cursor: col-resize;
 }
 
-.ProseMirror p {
+.tiptap-editor .ProseMirror p {
     margin: 0.5rem 0;
 }
 
-.ProseMirror p:first-child {
+.tiptap-editor .ProseMirror p:first-child {
     margin-top: 0;
 }
 
-.ProseMirror p:last-child {
+.tiptap-editor .ProseMirror p:last-child {
     margin-bottom: 0;
 }
 
 /* Link Styles */
-.ProseMirror .editor-link {
+.tiptap-editor .ProseMirror .editor-link {
     color: rgb(var(--v-theme-primary));
     text-decoration: underline;
     text-decoration-color: rgba(var(--v-theme-primary), 0.4);
@@ -975,154 +631,137 @@ defineExpose({ focusEditor });
     transition: all 0.2s;
 }
 
-.ProseMirror .editor-link:hover {
+.tiptap-editor .ProseMirror .editor-link:hover {
     text-decoration-color: rgb(var(--v-theme-primary));
-    background: rgba(var(--v-theme-primary), 0.1);
-    padding: 0 2px;
-    border-radius: 4px;
+    background: rgba(var(--v-theme-primary), 0.08);
 }
 
-/* Mention Styles */
-.ProseMirror .mention {
-    background: rgba(var(--v-theme-primary), 0.1);
-    border: 1px solid rgba(var(--v-theme-primary), 0.3);
-    border-radius: 6px;
-    padding: 0.1rem 0.4rem;
-    color: rgb(var(--v-theme-primary));
+/* Mentions, hashtags and wiki links: a tinted word, not a boxed one */
+.tiptap-editor .ProseMirror .mention,
+.tiptap-editor .ProseMirror .hashtag,
+.tiptap-editor .ProseMirror .wiki {
+    padding: 0.05rem 0.25rem;
+    border-radius: 4px;
     font-weight: 500;
     text-decoration: none;
     box-decoration-break: clone;
-    transition: all 0.2s;
+    transition: background 0.15s ease;
 }
 
-.ProseMirror .mention:hover {
-    background: rgba(var(--v-theme-primary), 0.2);
-    border-color: rgb(var(--v-theme-primary));
+.tiptap-editor .ProseMirror .mention {
+    background: rgba(var(--v-theme-primary), 0.12);
+    color: rgb(var(--v-theme-primary));
 }
 
-.ProseMirror .hashtag {
-    background: rgba(var(--v-theme-secondary), 0.1);
-    border: 1px dashed rgba(var(--v-theme-secondary), 0.5);
-    border-radius: 6px;
-    padding: 0.1rem 0.4rem;
+.tiptap-editor .ProseMirror .mention:hover {
+    background: rgba(var(--v-theme-primary), 0.22);
+}
+
+.tiptap-editor .ProseMirror .hashtag {
+    background: rgba(var(--v-theme-secondary), 0.12);
     color: rgb(var(--v-theme-secondary));
-    font-weight: 500;
-    box-decoration-break: clone;
-    transition: all 0.2s;
 }
 
-.ProseMirror .hashtag:hover {
-    background: rgba(var(--v-theme-secondary), 0.2);
-    border-color: rgb(var(--v-theme-secondary));
+.tiptap-editor .ProseMirror .hashtag:hover {
+    background: rgba(var(--v-theme-secondary), 0.22);
 }
 
-.ProseMirror .wiki {
-    background: rgba(var(--v-theme-info), 0.1);
-    border: 1px solid rgba(var(--v-theme-info), 0.3);
-    border-radius: 6px;
-    padding: 0.1rem 0.4rem;
+.tiptap-editor .ProseMirror .wiki {
+    background: rgba(var(--v-theme-info), 0.12);
     color: rgb(var(--v-theme-info));
-    font-weight: 500;
-    box-decoration-break: clone;
-    transition: all 0.2s;
 }
 
-.ProseMirror .wiki:hover {
-    background: rgba(var(--v-theme-info), 0.2);
-    border-color: rgb(var(--v-theme-info));
-}
-
-/* Placeholder */
-.ProseMirror p.is-editor-empty:first-child::before {
-    content: attr(data-placeholder);
-    float: left;
-    color: rgba(var(--v-theme-on-surface), 0.4);
-    pointer-events: none;
-    height: 0;
+.tiptap-editor .ProseMirror .wiki:hover {
+    background: rgba(var(--v-theme-info), 0.22);
 }
 
 /* Selection */
-.ProseMirror ::selection {
+.tiptap-editor .ProseMirror ::selection {
     background: rgba(var(--v-theme-primary), 0.2);
 }
 
-/* Focus styles */
-.ProseMirror:focus-visible {
-    outline: 2px solid rgb(var(--v-theme-primary));
-    outline-offset: -2px;
-    border-radius: 4px;
-}
-
 /* Scroll styling */
-.ProseMirror::-webkit-scrollbar {
+.tiptap-editor .ProseMirror::-webkit-scrollbar {
     width: 6px;
 }
 
-.ProseMirror::-webkit-scrollbar-track {
+.tiptap-editor .ProseMirror::-webkit-scrollbar-track {
     background: transparent;
 }
 
-.ProseMirror::-webkit-scrollbar-thumb {
+.tiptap-editor .ProseMirror::-webkit-scrollbar-thumb {
     background: rgba(var(--v-theme-on-surface), 0.2);
     border-radius: 3px;
 }
 
-.ProseMirror::-webkit-scrollbar-thumb:hover {
+.tiptap-editor .ProseMirror::-webkit-scrollbar-thumb:hover {
     background: rgba(var(--v-theme-on-surface), 0.3);
-}
-
-/* Animation for content changes */
-.ProseMirror * {
-    transition: margin 0.2s ease, padding 0.2s ease;
 }
 
 /* Print styles */
 @media print {
-    .ProseMirror {
+    .tiptap-editor .ProseMirror {
         max-height: none;
         overflow: visible;
     }
 
-    .ProseMirror table {
-        box-shadow: none;
+    .tiptap-editor .ProseMirror td,
+    .tiptap-editor .ProseMirror th {
         border: 1px solid #000;
     }
 
-    .ProseMirror .mention,
-    .ProseMirror .hashtag,
-    .ProseMirror .wiki {
+    .tiptap-editor .ProseMirror .mention,
+    .tiptap-editor .ProseMirror .hashtag,
+    .tiptap-editor .ProseMirror .wiki {
         color: #000 !important;
         background: transparent !important;
-        border-color: #000 !important;
-    }
-}
-
-/* Dark theme adjustments */
-@media (prefers-color-scheme: dark) {
-    .ProseMirror {
-        caret-color: rgb(var(--v-theme-primary));
-    }
-
-    .ProseMirror table {
-        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
     }
 }
 
 /* Mobile responsive */
 @media (max-width: 768px) {
-    .ProseMirror {
+    .tiptap-editor .ProseMirror {
         padding: 12px;
         font-size: 16px; /* Prevent zoom on iOS */
     }
 
-    .ProseMirror table {
+    .tiptap-editor .ProseMirror table {
         font-size: 14px;
     }
 
-    .ProseMirror td,
-    .ProseMirror th {
+    .tiptap-editor .ProseMirror td,
+    .tiptap-editor .ProseMirror th {
         padding: 6px 8px;
     }
 }
 
+
+/* Footnote markers: small enough not to interrupt the line, big enough to
+   hit, and they say what they hold on hover */
+.tiptap-editor .ProseMirror .footnote-ref {
+    display: inline-block;
+    min-width: 1.25em;
+    padding: 0 0.2em;
+    margin: 0 1px;
+    border-radius: 4px;
+    background: rgba(var(--v-theme-primary), 0.14);
+    color: rgb(var(--v-theme-primary));
+    font-size: 0.7em;
+    font-weight: 700;
+    line-height: 1.5;
+    text-align: center;
+    vertical-align: super;
+    cursor: pointer;
+    user-select: none;
+    transition: background 0.15s ease;
+}
+
+.tiptap-editor .ProseMirror .footnote-ref:hover {
+    background: rgba(var(--v-theme-primary), 0.3);
+}
+
+.tiptap-editor .ProseMirror .footnote-ref.ProseMirror-selectednode {
+    background: rgb(var(--v-theme-primary));
+    color: rgb(var(--v-theme-on-primary));
+}
 </style>

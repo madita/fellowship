@@ -4667,7 +4667,24 @@ export default {
         'redo': 'Wiederholen',
         'characters': 'Zeichen',
         'url': 'URL',
-        'urlPlaceholder': 'https://beispiel.de'
+        'urlPlaceholder': 'https://beispiel.de',
+        'urlHint': 'Ohne https:// davor wird es ergänzt',
+        'editLink': 'Link bearbeiten',
+        'insert': 'Einfügen',
+        // Fußnoten: die Ziffer steht im Text, die Notiz am Ende
+        'addFootnote': 'Fußnote hinzufügen',
+        'editFootnote': 'Fußnote bearbeiten',
+        'removeFootnote': 'Fußnote entfernen',
+        'footnoteText': 'Notiz',
+        'footnoteHint': 'Wird automatisch nummeriert und am Ende des Textes aufgeführt',
+        'footnotePlaceholder': 'Was in der Notiz steht',
+        'footnotes': 'Fußnoten',
+        'footnoteCount': '{count} Fußnote | {count} Fußnoten',
+        'footnoteGoTo': 'Stelle im Text zeigen',
+        'footnoteBack': 'Zurück zum Text',
+        'footnoteEmpty': 'Leere Notiz',
+        'wordCount': '{count} Wort | {count} Wörter',
+        'characterCount': '{count} Zeichen | {count} Zeichen'
     },
     'messaging': {
         'messages': 'Nachrichten',

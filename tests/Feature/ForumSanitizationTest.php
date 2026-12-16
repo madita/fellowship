@@ -108,6 +108,32 @@ class ForumSanitizationTest extends TestCase
         $this->assertStringContainsString('<blockquote', $post->fresh()->body);
     }
 
+    /**
+     * A footnote carries its own note in data-footnote, so stripping that
+     * attribute would leave a number pointing at nothing.
+     */
+    public function test_footnote_markers_keep_the_note_they_carry(): void
+    {
+        $thread = $this->createThread();
+
+        $response = $this->actingAs($this->user, 'sanctum')
+            ->postJson("/api/threads/{$thread->id}/posts", [
+                'body' => '<p>Hamburg was founded a long time before Bremen was.'
+                    .'<sup class="footnote-ref" data-footnote="Founded <em>808</em>" data-footnote-index="1" title="Founded 808">1</sup></p>',
+            ])
+            ->assertStatus(201);
+
+        $body = $thread->posts()->findOrFail($response->json('id'))->body;
+        $this->assertStringContainsString('<sup', $body);
+        // The note is written in the small editor, so it may hold markup;
+        // inside the attribute that markup is text and may arrive escaped
+        $this->assertTrue(
+            str_contains($body, 'data-footnote="Founded <em>808</em>"')
+            || str_contains($body, 'data-footnote="Founded &lt;em&gt;808&lt;/em&gt;"'),
+            "The note was not kept: {$body}"
+        );
+    }
+
     public function test_dangerous_markup_is_still_stripped(): void
     {
         $thread = $this->createThread();

@@ -141,6 +141,17 @@
       {{ $t('sandbox.editor.connecting') }}
     </v-banner>
 
+    <!-- Everything the editor can do, in one row above the page -->
+    <editor-toolbar
+      v-if="editor && canEdit"
+      :editor="editor"
+      mode="full"
+      class="sandbox-toolbar"
+      @link="inserts?.openLink()"
+      @image="inserts?.openMedia()"
+      @footnote="inserts?.openFootnote()"
+    />
+
     <!-- Editor area with comments panel -->
     <div class="editor-area">
       <!-- Editor -->
@@ -273,6 +284,8 @@
       @updated="loadSandbox"
     />
 
+    <editor-insert-dialogs ref="inserts" :editor="editor" />
+
     <!-- Version History Sidebar -->
     <SandboxVersions
       v-if="showVersions"
@@ -291,10 +304,19 @@ import { Editor, EditorContent, BubbleMenu } from '@tiptap/vue-3'
 import StarterKit from '@tiptap/starter-kit'
 import Collaboration from '@tiptap/extension-collaboration'
 import CollaborationCursor from '@tiptap/extension-collaboration-cursor'
+import Link from '@tiptap/extension-link'
+import Image from '@tiptap/extension-image'
+import Table from '@tiptap/extension-table'
+import TableCell from '@tiptap/extension-table-cell'
+import TableHeader from '@tiptap/extension-table-header'
+import TableRow from '@tiptap/extension-table-row'
 import * as Y from 'yjs'
 import { WebsocketProvider } from 'y-websocket'
 import axios from 'axios'
 import CommentMark from './extensions/CommentMark.js'
+import Footnote from '@/components/common/tiptap/extensions/Footnote.js'
+import EditorToolbar from '@/components/common/tiptap/EditorToolbar.vue'
+import EditorInsertDialogs from '@/components/common/tiptap/EditorInsertDialogs.vue'
 import SandboxSettings from './SandboxSettings.vue'
 import SandboxCollaborators from './SandboxCollaborators.vue'
 import SandboxVersions from './SandboxVersions.vue'
@@ -316,6 +338,8 @@ export default {
   components: {
     EditorContent,
     BubbleMenu,
+    EditorToolbar,
+    EditorInsertDialogs,
     SandboxSettings,
     SandboxCollaborators,
     SandboxVersions,
@@ -342,6 +366,7 @@ export default {
     const settingsStore = useSettingsStore()
     const sandbox = ref(null)
     const editor = ref(null)
+    const inserts = ref(null)
     const connected = ref(false)
     const saving = ref(false)
     const savingTitle = ref(false)
@@ -410,6 +435,33 @@ export default {
       }
     }
 
+    /**
+     * What a sandbox page can hold, on top of whatever keeps its history:
+     * links, pictures, tables and footnotes, so the row of controls above
+     * offers everything the full editor offers elsewhere.
+     */
+    const documentExtensions = (base) => [
+      ...base,
+      Link.configure({
+        openOnClick: false,
+        HTMLAttributes: { class: 'editor-link' },
+      }),
+      Image.configure({
+        inline: false,
+        allowBase64: true,
+      }),
+      Table.configure({
+        resizable: true,
+      }),
+      TableRow,
+      TableHeader,
+      TableCell,
+      Footnote.configure({
+        onEdit: target => inserts.value?.openFootnote(target),
+      }),
+      CommentMark,
+    ]
+
     const initializeEditorWithoutCollaboration = () => {
       collaborationActive.value = false
       connected.value = true
@@ -417,10 +469,7 @@ export default {
       editor.value = new Editor({
         editable: canEdit.value,
         content: pendingRestoreContent || sandbox.value.content || '',
-        extensions: [
-          StarterKit,
-          CommentMark,
-        ],
+        extensions: documentExtensions([StarterKit]),
       })
 
       pendingRestoreContent = null
@@ -459,7 +508,8 @@ export default {
 
       editor.value = new Editor({
         editable: canEdit.value,
-        extensions: [
+        extensions: documentExtensions([
+          // Yjs keeps the history for everyone at once
           StarterKit.configure({
             history: false,
           }),
@@ -473,8 +523,7 @@ export default {
               color: cursorColor,
             },
           }),
-          CommentMark,
-        ],
+        ]),
       })
 
       // Track whether WS actually connected at least once
@@ -695,6 +744,7 @@ export default {
     return {
       sandbox,
       editor,
+      inserts,
       connected,
       saving,
       savingTitle,
@@ -828,6 +878,11 @@ export default {
     outline: none;
     min-height: 500px;
 
+    &:focus,
+    &:focus-visible {
+      outline: none;
+    }
+
     > * + * {
       margin-top: 0.75em;
     }
@@ -863,6 +918,67 @@ export default {
       border-left: 3px solid rgb(var(--v-theme-primary));
       padding-left: 1rem;
       color: rgba(var(--v-theme-on-surface), 0.7);
+    }
+
+    table {
+      border-collapse: collapse;
+      table-layout: fixed;
+      width: 100%;
+      margin: 1rem 0;
+
+      td, th {
+        min-width: 1em;
+        border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+        padding: 8px 12px;
+        vertical-align: top;
+      }
+
+      th {
+        font-weight: 600;
+        text-align: left;
+        background: rgba(var(--v-theme-on-surface), 0.04);
+      }
+    }
+
+    .tableWrapper {
+      overflow-x: auto;
+    }
+
+    img {
+      max-width: 100%;
+      height: auto;
+      border-radius: 8px;
+    }
+
+    .editor-link {
+      color: rgb(var(--v-theme-primary));
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+
+    .footnote-ref {
+      display: inline-block;
+      min-width: 1.25em;
+      padding: 0 0.2em;
+      margin: 0 1px;
+      border-radius: 4px;
+      background: rgba(var(--v-theme-primary), 0.14);
+      color: rgb(var(--v-theme-primary));
+      font-size: 0.7em;
+      font-weight: 700;
+      line-height: 1.5;
+      text-align: center;
+      vertical-align: super;
+      cursor: pointer;
+
+      &:hover {
+        background: rgba(var(--v-theme-primary), 0.3);
+      }
+
+      &.ProseMirror-selectednode {
+        background: rgb(var(--v-theme-primary));
+        color: rgb(var(--v-theme-on-primary));
+      }
     }
 
     // Comment highlight mark

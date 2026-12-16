@@ -1349,17 +1349,14 @@ export default {
     }
 }
 
+/*
+ * No box of its own: the card around it draws one and the editor draws one,
+ * and a third rounded rectangle between them was two too many. The editor
+ * marks its own border when the cursor is in it.
+ */
 .editor-wrapper {
-    border: 2px solid rgba(var(--v-border-color), var(--v-border-opacity));
-    border-radius: 12px;
-    overflow: hidden;
     background: rgb(var(--v-theme-surface));
-    transition: border-color 0.3s ease;
-}
-
-.editor-wrapper:focus-within {
-    border-color: rgb(var(--v-theme-primary));
-    box-shadow: 0 0 0 2px rgba(var(--v-theme-primary), 0.1);
+    border-radius: 8px;
 }
 
 .quick-actions-card .v-btn {

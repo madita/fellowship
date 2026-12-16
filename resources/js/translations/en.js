@@ -4523,7 +4523,24 @@ export default {
         'redo': 'Redo',
         'characters': 'characters',
         'url': 'URL',
-        'urlPlaceholder': 'https://example.com'
+        'urlPlaceholder': 'https://example.com',
+        'urlHint': 'Without https:// in front, it is added',
+        'editLink': 'Edit link',
+        'insert': 'Insert',
+        // Footnotes: the marker sits in the text, the note at the end of it
+        'addFootnote': 'Add footnote',
+        'editFootnote': 'Edit footnote',
+        'removeFootnote': 'Remove footnote',
+        'footnoteText': 'Note',
+        'footnoteHint': 'Numbered automatically and listed at the end of the text',
+        'footnotePlaceholder': 'What the note says',
+        'footnotes': 'Footnotes',
+        'footnoteCount': '{count} footnote | {count} footnotes',
+        'footnoteGoTo': 'Show where it is referred to',
+        'footnoteBack': 'Back to the text',
+        'footnoteEmpty': 'Empty note',
+        'wordCount': '{count} word | {count} words',
+        'characterCount': '{count} character | {count} characters'
     },
     'messaging': {
         'messages': 'Messages',

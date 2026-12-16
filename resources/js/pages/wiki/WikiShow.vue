@@ -143,17 +143,17 @@
                             <v-window-item value="article">
                                 <v-card class="content-card" elevation="2" rounded="lg">
                                     <v-card-text class="pa-8">
-                                        <!-- Main Content -->
-                                        <div
+                                        <!-- Main Content, with its footnotes under it -->
+                                        <rich-content
                                             class="wiki-content-body"
-                                            v-html="wikipage.content"
+                                            :content="wikipage.content"
                                         />
 
                                         <!-- Description -->
-                                        <div
+                                        <rich-content
                                             v-if="wikipage.description"
                                             class="wiki-description mt-6 pt-6"
-                                            v-html="wikipage.description"
+                                            :content="wikipage.description"
                                         />
                                     </v-card-text>
                                 </v-card>
@@ -303,6 +303,7 @@ import RelatedContentList from '@/components/common/RelatedContentList.vue'
 import VersionHistoryDialog from '@/components/common/VersionHistoryDialog.vue'
 import WatchButton from '@/components/common/WatchButton.vue'
 import CommentThread from '@/components/common/CommentThread.vue'
+import RichContent from '@/components/common/RichContent.vue'
 import ActivityFeed from '@/components/common/ActivityFeed.vue'
 import { section } from '@/utils/crumbs.js'
 

@@ -1,7 +1,7 @@
 <template>
     <div
         class="simple-editor"
-        :class="{ 'simple-editor--focused': focused, 'simple-editor--disabled': disabled }"
+        :class="{ 'simple-editor--disabled': disabled }"
         @click="focus"
     >
         <div class="simple-editor__body" :style="{ minHeight }">
@@ -148,8 +148,17 @@ export default {
             this.isEmpty = this.editor.isEmpty;
             this.characters = this.editor.storage.characterCount.characters();
         },
-        focus() {
-            if (!this.disabled) this.editor?.commands.focus('end');
+        /**
+         * Only the padding around the text needs help finding the caret.
+         *
+         * A click inside the text is ProseMirror's to answer, and it is also
+         * the click that ends a selection made by dragging — sending the
+         * caret to the end there made it impossible to select anything.
+         */
+        focus(event) {
+            if (this.disabled) return;
+            if (event?.target?.closest?.('.ProseMirror')) return;
+            this.editor?.commands.focus('end');
         },
         clear() {
             this.editor?.commands.clearContent(true);
@@ -159,17 +168,9 @@ export default {
 </script>
 
 <style scoped>
+/* Nothing is drawn around the writing: no box, no line, no fill */
 .simple-editor {
-    border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
-    border-radius: 8px;
-    background: rgb(var(--v-theme-surface));
-    transition: border-color 0.15s ease, box-shadow 0.15s ease;
     cursor: text;
-}
-
-.simple-editor--focused {
-    border-color: rgb(var(--v-theme-primary));
-    box-shadow: 0 0 0 1px rgb(var(--v-theme-primary));
 }
 
 .simple-editor--disabled {
@@ -179,19 +180,25 @@ export default {
 
 .simple-editor__body {
     position: relative;
-    padding: 10px 12px;
+    padding: 4px 0;
 }
 
 .simple-editor__placeholder {
     position: absolute;
-    top: 10px;
-    left: 12px;
-    right: 12px;
+    top: 4px;
+    left: 0;
+    right: 0;
     color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
     pointer-events: none;
 }
 
-.simple-editor__content:focus {
+/*
+ * The editable element is built by ProseMirror, not by Vue, so it never
+ * carries this file's scope attribute: a plain class rule
+ * rule never matched it and the browser drew its own focus outline — the
+ * black line around the box. Reaching in with :deep() is what works.
+ */
+.simple-editor :deep(.ProseMirror) {
     outline: none;
 }
 
@@ -209,7 +216,7 @@ export default {
 }
 
 .simple-editor__toolbar {
-    border-top: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
     min-height: 36px;
+    padding-left: 0 !important;
 }
 </style>

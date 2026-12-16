@@ -65,7 +65,7 @@
                     </template>
                 </v-table>
             </div>
-            <div v-else v-html="page.content"></div>
+            <rich-content v-else :content="page.content" />
             <div v-for="child in page.children" :key="`child-${child.id || child.slug}`"><router-link :to="`/${child.slug}`" class="font-weight-bold">
                 {{child.title}}
             </router-link></div>
@@ -120,10 +120,11 @@
 import PageHeader from '@/components/common/PageHeader.vue';
 import EmptyState from '@/components/common/EmptyState.vue';
 import RelatedContentList from '@/components/common/RelatedContentList.vue';
+import RichContent from '@/components/common/RichContent.vue';
 import { useUserStore } from '@/store/userStore.js';
 
 export default {
-    components: { PageHeader, EmptyState, RelatedContentList },
+    components: { PageHeader, EmptyState, RelatedContentList, RichContent },
     data() {
         return {
             loading: true,
