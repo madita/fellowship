@@ -1,7 +1,10 @@
 <template>
     <div
         class="simple-editor"
-        :class="{ 'simple-editor--disabled': disabled }"
+        :class="{
+            'simple-editor--focused': focused,
+            'simple-editor--disabled': disabled,
+        }"
         @click="focus"
     >
         <div class="simple-editor__body" :style="{ minHeight }">
@@ -168,9 +171,17 @@ export default {
 </script>
 
 <style scoped>
-/* Nothing is drawn around the writing: no box, no line, no fill */
 .simple-editor {
+    border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+    border-radius: 8px;
+    background: rgb(var(--v-theme-surface));
+    transition: border-color 0.15s ease;
     cursor: text;
+}
+
+/* The theme's colour on the box, not the browser's ring on the text */
+.simple-editor--focused {
+    border-color: rgb(var(--v-theme-primary));
 }
 
 .simple-editor--disabled {
@@ -180,14 +191,14 @@ export default {
 
 .simple-editor__body {
     position: relative;
-    padding: 4px 0;
+    padding: 8px 12px;
 }
 
 .simple-editor__placeholder {
     position: absolute;
-    top: 4px;
-    left: 0;
-    right: 0;
+    top: 8px;
+    left: 12px;
+    right: 12px;
     color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
     pointer-events: none;
 }
@@ -217,6 +228,5 @@ export default {
 
 .simple-editor__toolbar {
     min-height: 36px;
-    padding-left: 0 !important;
 }
 </style>

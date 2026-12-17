@@ -157,6 +157,24 @@
       <!-- Editor -->
       <div class="editor-container" :class="{ readonly: !canEdit }">
         <editor-content :editor="editor" class="editor-content" />
+
+        <!-- The notes themselves, under the text they belong to -->
+        <ol v-if="footnoteList.length" class="footnote-list">
+          <li v-for="note in footnoteList" :key="note.pos" class="footnote-list__item">
+            <span v-if="note.html" class="footnote-list__text" v-html="note.html" />
+            <span v-else class="footnote-list__text footnote-list__text--empty">
+              {{ $t('editor.footnoteEmpty') }}
+            </span>
+            <button
+              type="button"
+              class="footnote-list__jump"
+              :title="$t('editor.footnoteGoTo')"
+              @click="goToFootnote(note)"
+            >
+              <v-icon size="14">mdi-arrow-up-left</v-icon>
+            </button>
+          </li>
+        </ol>
       </div>
 
       <!-- Comments Panel -->
@@ -315,6 +333,7 @@ import { WebsocketProvider } from 'y-websocket'
 import axios from 'axios'
 import CommentMark from './extensions/CommentMark.js'
 import Footnote from '@/components/common/tiptap/extensions/Footnote.js'
+import { collectFootnotes, noteDisplayHtml } from '@/utils/footnotes.js'
 import EditorToolbar from '@/components/common/tiptap/EditorToolbar.vue'
 import EditorInsertDialogs from '@/components/common/tiptap/EditorInsertDialogs.vue'
 import SandboxSettings from './SandboxSettings.vue'
@@ -367,6 +386,11 @@ export default {
     const sandbox = ref(null)
     const editor = ref(null)
     const inserts = ref(null)
+    /*
+     * Counted up on every change to the text, because the list of notes is
+     * read out of the document itself and nothing else tells it to look again.
+     */
+    const docVersion = ref(0)
     const connected = ref(false)
     const saving = ref(false)
     const savingTitle = ref(false)
@@ -462,6 +486,23 @@ export default {
       CommentMark,
     ]
 
+    /* Every note in the document, in the order they are written */
+    const footnoteList = computed(() => {
+      docVersion.value
+      const doc = editor.value?.state?.doc
+
+      return doc
+        ? collectFootnotes(doc).map(note => ({ ...note, html: noteDisplayHtml(note.text) }))
+        : []
+    })
+
+    /* From a note at the foot of the page back to its marker in the text */
+    const goToFootnote = (note) => {
+      if (!editor.value) return
+
+      editor.value.chain().focus().setNodeSelection(note.pos).scrollIntoView().run()
+    }
+
     const initializeEditorWithoutCollaboration = () => {
       collaborationActive.value = false
       connected.value = true
@@ -470,6 +511,7 @@ export default {
         editable: canEdit.value,
         content: pendingRestoreContent || sandbox.value.content || '',
         extensions: documentExtensions([StarterKit]),
+        onUpdate: () => { docVersion.value += 1 },
       })
 
       pendingRestoreContent = null
@@ -524,6 +566,7 @@ export default {
             },
           }),
         ]),
+        onUpdate: () => { docVersion.value += 1 },
       })
 
       // Track whether WS actually connected at least once
@@ -745,6 +788,8 @@ export default {
       sandbox,
       editor,
       inserts,
+      footnoteList,
+      goToFootnote,
       connected,
       saving,
       savingTitle,
@@ -860,13 +905,54 @@ export default {
   flex: 1;
   padding: 2rem;
   max-width: 900px;
-  margin: 0 auto;
   width: 100%;
   overflow-y: auto;
+  /*border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+  border-radius: 8px;*/
+  /*background: rgb(var(--v-theme-surface));*/
 
   &.readonly {
     .editor-content {
       cursor: default;
+    }
+  }
+}
+
+/* The foot of the page: a rule, then the notes, the way print does it */
+.footnote-list {
+  margin: 2.5rem 0 0;
+  padding: 1rem 0 0 1.5rem;
+  border-top: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
+  font-size: 0.875rem;
+  line-height: 1.6;
+
+  &__item {
+    margin-bottom: 0.35rem;
+
+    &::marker {
+      color: rgb(var(--v-theme-primary));
+    }
+  }
+
+  &__text {
+    :deep(p) {
+      display: inline;
+      margin: 0;
+    }
+  }
+
+  &__text--empty {
+    color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
+    font-style: italic;
+  }
+
+  &__jump {
+    margin-left: 0.35rem;
+    color: rgba(var(--v-theme-on-surface), var(--v-medium-emphasis-opacity));
+    cursor: pointer;
+
+    &:hover {
+      color: rgb(var(--v-theme-primary));
     }
   }
 }

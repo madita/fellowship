@@ -327,12 +327,26 @@ defineExpose({ focusEditor, focus: focusEditor });
 </script>
 
 <style scoped>
-/* No box, no line, no ring: the writing stands on the page by itself */
+/* One line around the writing, and none inside it */
 .tiptap-editor {
     display: flex;
     flex-direction: column;
+    border: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
     border-radius: 8px;
     background: rgb(var(--v-theme-surface));
+    transition: border-color 0.15s ease;
+}
+
+/* The box answers the cursor the way a text field does. This is the theme's
+   own colour on a border that is there anyway, not the ring a browser draws
+   around a focused element — that one stays off. */
+.tiptap-editor--focused {
+    border-color: rgb(var(--v-theme-primary));
+}
+
+/* Rounded with the box, so the toolbar does not square off its corners */
+.tiptap-editor :deep(.editor-toolbar) {
+    border-radius: 7px 7px 0 0;
 }
 
 .tiptap-editor--readonly {
@@ -354,6 +368,7 @@ defineExpose({ focusEditor, focus: focusEditor });
 
 .editor-footer {
     margin-top: 4px;
+    border-radius: 0 0 7px 7px;
 }
 
 .footnote-panel__header {
