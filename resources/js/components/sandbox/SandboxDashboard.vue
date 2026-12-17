@@ -141,9 +141,18 @@ export default {
       document.body.style.overflow = ''
     })
 
-    // Also exit fullscreen via Escape key
+    /*
+     * Escape leaves focus mode; Ctrl/Cmd+Shift+F works both ways, so the mode
+     * can be reached without taking a hand off the keyboard mid-sentence.
+     */
     const onKeydown = (e) => {
       if (e.key === 'Escape' && isFullscreen.value) {
+        toggleFullscreen()
+        return
+      }
+
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'f' || e.key === 'F') && selectedUuid.value) {
+        e.preventDefault()
         toggleFullscreen()
       }
     }

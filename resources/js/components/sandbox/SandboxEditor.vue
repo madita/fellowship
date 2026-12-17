@@ -1,5 +1,11 @@
 <template>
-  <div class="sandbox-editor">
+  <div
+    class="sandbox-editor"
+    :class="{
+      'sandbox-editor--focus': isFullscreen,
+      'sandbox-editor--dim': isFullscreen && chromeDim,
+    }"
+  >
     <!-- Header -->
     <div class="sandbox-header">
       <div class="sandbox-info">
@@ -22,7 +28,7 @@
           @click="$emit('toggle-fullscreen')"
         >
           <v-icon>mdi-fullscreen</v-icon>
-          <v-tooltip activator="parent" location="bottom">{{ $t('sandbox.editor.focusMode') }}</v-tooltip>
+          <v-tooltip activator="parent" location="bottom">{{ $t('sandbox.editor.focusModeHint') }}</v-tooltip>
         </v-btn>
 
         <v-text-field
@@ -192,6 +198,21 @@
       />
     </div>
 
+    <!-- How long you have been writing, and how far you have got -->
+    <writing-session-bar
+      v-if="isFullscreen && editor"
+      :words="words"
+      :session-words="sessionWords"
+      :elapsed="elapsed"
+      :idle="sessionIdle"
+      :target="target"
+      :progress="progress"
+      :reached="reached"
+      :pace="pace"
+      @update:target="setTarget"
+      @reset="resetSession"
+    />
+
     <!-- Floating menu for formatting -->
     <bubble-menu
       v-if="editor && canEdit"
@@ -316,7 +337,7 @@
 </template>
 
 <script>
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Editor, EditorContent, BubbleMenu } from '@tiptap/vue-3'
 import StarterKit from '@tiptap/starter-kit'
@@ -324,6 +345,7 @@ import Collaboration from '@tiptap/extension-collaboration'
 import CollaborationCursor from '@tiptap/extension-collaboration-cursor'
 import Link from '@tiptap/extension-link'
 import Image from '@tiptap/extension-image'
+import CharacterCount from '@tiptap/extension-character-count'
 import Table from '@tiptap/extension-table'
 import TableCell from '@tiptap/extension-table-cell'
 import TableHeader from '@tiptap/extension-table-header'
@@ -334,6 +356,8 @@ import axios from 'axios'
 import CommentMark from './extensions/CommentMark.js'
 import Footnote from '@/components/common/tiptap/extensions/Footnote.js'
 import { collectFootnotes, noteDisplayHtml } from '@/utils/footnotes.js'
+import { useWritingSession } from '@/composables/useWritingSession.js'
+import WritingSessionBar from './WritingSessionBar.vue'
 import EditorToolbar from '@/components/common/tiptap/EditorToolbar.vue'
 import EditorInsertDialogs from '@/components/common/tiptap/EditorInsertDialogs.vue'
 import SandboxSettings from './SandboxSettings.vue'
@@ -364,6 +388,7 @@ export default {
     SandboxVersions,
     SandboxComments,
     UserAvatar,
+    WritingSessionBar,
   },
 
   props: {
@@ -480,11 +505,53 @@ export default {
       TableRow,
       TableHeader,
       TableCell,
+      CharacterCount,
       Footnote.configure({
         onEdit: target => inserts.value?.openFootnote(target),
       }),
       CommentMark,
     ]
+
+    /* The counts come from the editor's own tally, re-read on every change */
+    const words = computed(() => {
+      docVersion.value
+
+      return editor.value?.storage?.characterCount?.words?.() || 0
+    })
+
+    /*
+     * The session is kept per sandbox, so a target set for a chapter is still
+     * there tomorrow, and switching documents does not inherit yesterday's goal.
+     */
+    const session = useWritingSession(words, { storageKey: props.uuid })
+
+    /*
+     * In focus mode the chrome fades once you start typing and comes back when
+     * the pointer moves — it waits for a deliberate move rather than guessing
+     * from a pause, so it never flickers between two keystrokes.
+     */
+    const chromeDim = ref(false)
+    const wakeChrome = () => { chromeDim.value = false }
+
+    /*
+     * The first keystroke draws the starting line, and it is drawn before the
+     * count is re-read: what the word count still holds at this moment is the
+     * document as it stood when the writing began.
+     */
+    let sessionStarted = false
+
+    const onDocumentChanged = () => {
+      if (!sessionStarted) {
+        session.markStart()
+        session.start()
+        sessionStarted = true
+      }
+
+      docVersion.value += 1
+      session.markActivity()
+
+      if (props.isFullscreen) chromeDim.value = true
+    }
 
     /* Every note in the document, in the order they are written */
     const footnoteList = computed(() => {
@@ -511,7 +578,7 @@ export default {
         editable: canEdit.value,
         content: pendingRestoreContent || sandbox.value.content || '',
         extensions: documentExtensions([StarterKit]),
-        onUpdate: () => { docVersion.value += 1 },
+        onUpdate: onDocumentChanged,
       })
 
       pendingRestoreContent = null
@@ -566,7 +633,7 @@ export default {
             },
           }),
         ]),
-        onUpdate: () => { docVersion.value += 1 },
+        onUpdate: onDocumentChanged,
       })
 
       // Track whether WS actually connected at least once
@@ -766,7 +833,18 @@ export default {
       showVersions.value = false
     }
 
+    /* Entering focus mode hands over the cursor and starts the clock */
+    watch(() => props.isFullscreen, (open) => {
+      chromeDim.value = false
+
+      if (open) {
+        session.start()
+        editor.value?.commands.focus()
+      }
+    })
+
     onMounted(async () => {
+      window.addEventListener('mousemove', wakeChrome)
       await loadCurrentUser()
       // Ensure app settings are loaded before initializing (collaboration check depends on it)
       if (!settingsStore.settingsLoaded) {
@@ -776,6 +854,7 @@ export default {
     })
 
     onUnmounted(() => {
+      window.removeEventListener('mousemove', wakeChrome)
       saveContent(false)
       if (autoSaveInterval) clearInterval(autoSaveInterval)
       if (provider) provider.destroy()
@@ -790,6 +869,18 @@ export default {
       inserts,
       footnoteList,
       goToFootnote,
+      words,
+      chromeDim,
+      /* The writing session, flattened so the template reads plainly */
+      sessionWords: session.sessionWords,
+      elapsed: session.elapsed,
+      sessionIdle: session.idle,
+      target: session.target,
+      progress: session.progress,
+      reached: session.reached,
+      pace: session.pace,
+      setTarget: session.setTarget,
+      resetSession: session.reset,
       connected,
       saving,
       savingTitle,
@@ -892,6 +983,39 @@ export default {
 
 .connection-banner {
   flex-shrink: 0;
+}
+
+/*
+ * Focus mode: a narrower column, bigger type and more air, so what is left on
+ * screen is the text and the one line of numbers under it.
+ */
+.sandbox-editor--focus {
+  .editor-container {
+    max-width: 760px;
+    padding: 3.5rem 2.5rem 5rem;
+  }
+
+  :deep(.ProseMirror) {
+    font-size: 1.0625rem;
+    line-height: 1.85;
+  }
+}
+
+.sandbox-header,
+.sandbox-toolbar {
+  transition: opacity 0.4s ease;
+}
+
+.sandbox-editor--dim {
+  .sandbox-header,
+  .sandbox-toolbar {
+    opacity: 0.2;
+
+    &:hover,
+    &:focus-within {
+      opacity: 1;
+    }
+  }
 }
 
 .editor-area {

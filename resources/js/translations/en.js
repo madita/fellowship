@@ -5326,6 +5326,7 @@ export default {
             'exitFullscreen': 'Exit',
             'exitFullscreenHint': 'Exit fullscreen (Esc)',
             'focusMode': 'Focus mode',
+            'focusModeHint': 'Focus mode (Ctrl+Shift+F)',
             'comments': 'Comments',
             'saveVersion': 'Save Version',
             'history': 'History',
@@ -5336,6 +5337,22 @@ export default {
             'saveFailed': 'The sandbox could not be saved',
             'autoSaveFailed': 'Auto-save failed. Your latest changes may not be stored yet - please save a version manually.',
             'titleSaveFailed': 'The title could not be saved'
+        },
+        'focus': {
+            'session': 'Writing session',
+            'sessionWords': '{count} written this sitting',
+            'paused': 'paused',
+            'pausedHint': 'The clock stops after a minute without typing, and runs again as soon as you do',
+            'elapsedHint': 'Time spent writing in this sitting',
+            'pace': '{count} words a minute',
+            'target': 'Word target',
+            'targetProgress': '{done} of {target} words',
+            'targetWords': '{count} words',
+            'setTarget': 'Set a target',
+            'ownNumber': 'Own number',
+            'noTarget': 'No target',
+            'reached': 'Target reached',
+            'newSession': 'Start a new sitting'
         },
         'versions': {
             'history': 'History',
