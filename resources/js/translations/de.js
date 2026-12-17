@@ -4667,7 +4667,24 @@ export default {
         'redo': 'Wiederholen',
         'characters': 'Zeichen',
         'url': 'URL',
-        'urlPlaceholder': 'https://beispiel.de'
+        'urlPlaceholder': 'https://beispiel.de',
+        'urlHint': 'Ohne https:// davor wird es ergänzt',
+        'editLink': 'Link bearbeiten',
+        'insert': 'Einfügen',
+        // Fußnoten: die Ziffer steht im Text, die Notiz am Ende
+        'addFootnote': 'Fußnote hinzufügen',
+        'editFootnote': 'Fußnote bearbeiten',
+        'removeFootnote': 'Fußnote entfernen',
+        'footnoteText': 'Notiz',
+        'footnoteHint': 'Wird automatisch nummeriert und am Ende des Textes aufgeführt',
+        'footnotePlaceholder': 'Was in der Notiz steht',
+        'footnotes': 'Fußnoten',
+        'footnoteCount': '{count} Fußnote | {count} Fußnoten',
+        'footnoteGoTo': 'Stelle im Text zeigen',
+        'footnoteBack': 'Zurück zum Text',
+        'footnoteEmpty': 'Leere Notiz',
+        'wordCount': '{count} Wort | {count} Wörter',
+        'characterCount': '{count} Zeichen | {count} Zeichen'
     },
     'messaging': {
         'messages': 'Nachrichten',
@@ -5453,6 +5470,7 @@ export default {
             'exitFullscreen': 'Beenden',
             'exitFullscreenHint': 'Vollbild beenden (Esc)',
             'focusMode': 'Fokusmodus',
+            'focusModeHint': 'Fokusmodus (Strg+Umschalt+F)',
             'comments': 'Kommentare',
             'saveVersion': 'Version speichern',
             'history': 'Verlauf',
@@ -5463,6 +5481,22 @@ export default {
             'saveFailed': 'Die Sandbox konnte nicht gespeichert werden',
             'autoSaveFailed': 'Das automatische Speichern ist fehlgeschlagen. Deine letzten Änderungen sind möglicherweise noch nicht gesichert - bitte speichere manuell eine Version.',
             'titleSaveFailed': 'Der Titel konnte nicht gespeichert werden'
+        },
+        'focus': {
+            'session': 'Schreibsitzung',
+            'sessionWords': '{count} in dieser Sitzung geschrieben',
+            'paused': 'pausiert',
+            'pausedHint': 'Die Uhr stoppt nach einer Minute ohne Tippen und läuft weiter, sobald du schreibst',
+            'elapsedHint': 'Geschriebene Zeit in dieser Sitzung',
+            'pace': '{count} Wörter pro Minute',
+            'target': 'Wortziel',
+            'targetProgress': '{done} von {target} Wörtern',
+            'targetWords': '{count} Wörter',
+            'setTarget': 'Ziel setzen',
+            'ownNumber': 'Eigene Zahl',
+            'noTarget': 'Kein Ziel',
+            'reached': 'Ziel erreicht',
+            'newSession': 'Neue Sitzung starten'
         },
         'versions': {
             'history': 'Verlauf',

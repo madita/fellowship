@@ -38,7 +38,7 @@
                 </div>
 
                 <!-- Post Body (view mode) -->
-                <div v-if="!editing" class="post-body" v-html="post.body"></div>
+                <rich-content v-if="!editing" class="post-body" :content="post.body" />
 
                 <!-- Post Body (edit mode) -->
                 <div v-else>
@@ -154,10 +154,11 @@
 import { formatDateDistanceToNow } from '@/plugins/formatDate.js'
 import UserAvatar from '@/components/common/UserAvatar.vue'
 import Tiptap from '@/components/common/tiptap/Tiptap.vue'
+import RichContent from '@/components/common/RichContent.vue'
 
 export default {
     name: 'ForumPostItem',
-    components: { UserAvatar, Tiptap },
+    components: { UserAvatar, Tiptap, RichContent },
     props: {
         post: { type: Object, required: true },
         thread: { type: Object, required: true },

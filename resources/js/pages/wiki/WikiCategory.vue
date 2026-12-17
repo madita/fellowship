@@ -21,7 +21,7 @@
                 </template>
 
                 <v-alert v-if="categories === null" type="info" class="mb-4">{{ $t('wiki.categoryNotExists') }}</v-alert>
-                <p v-if="description" class="text-body-1 mb-0" v-html="description"></p>
+                <rich-content v-if="description" class="text-body-1 mb-0" :content="description" />
             </page-header>
 
             <v-container fluid>
@@ -128,6 +128,7 @@ import { useAuthStore } from '@/store/authStore.js';
 import PageHeader from '@/components/common/PageHeader.vue';
 import EmptyState from '@/components/common/EmptyState.vue';
 import LoadingState from '@/components/common/LoadingState.vue';
+import RichContent from '@/components/common/RichContent.vue';
 import { section } from '@/utils/crumbs.js';
 
 export default {
@@ -135,6 +136,7 @@ export default {
         PageHeader,
         EmptyState,
         LoadingState,
+        RichContent,
     },
     data() {
         return {

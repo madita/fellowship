@@ -79,7 +79,7 @@
                         </div>
 
                         <!-- Thread Body (view mode) -->
-                        <div v-if="!editingThread" class="thread-body" v-html="forumStore.currentThread.body"></div>
+                        <rich-content v-if="!editingThread" class="thread-body" :content="forumStore.currentThread.body" />
 
                         <!-- Thread Body (edit mode) -->
                         <div v-else>
@@ -226,11 +226,12 @@ import {section} from '@/utils/crumbs.js'
 import EmptyState from '@/components/common/EmptyState.vue'
 import LoadingState from '@/components/common/LoadingState.vue'
 import WatchButton from '@/components/common/WatchButton.vue'
+import RichContent from '@/components/common/RichContent.vue'
 import PollCard from '@/components/poll/PollCard.vue'
 
 export default {
     name: 'ForumThread',
-    components: {UserAvatar, Tiptap, ForumPostItem, PageHeader, EmptyState, LoadingState, PollCard, WatchButton},
+    components: {UserAvatar, Tiptap, ForumPostItem, PageHeader, EmptyState, LoadingState, PollCard, WatchButton, RichContent},
     setup() {
         const forumStore = useForumStore()
         const userStore = useUserStore()

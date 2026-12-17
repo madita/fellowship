@@ -4523,7 +4523,24 @@ export default {
         'redo': 'Redo',
         'characters': 'characters',
         'url': 'URL',
-        'urlPlaceholder': 'https://example.com'
+        'urlPlaceholder': 'https://example.com',
+        'urlHint': 'Without https:// in front, it is added',
+        'editLink': 'Edit link',
+        'insert': 'Insert',
+        // Footnotes: the marker sits in the text, the note at the end of it
+        'addFootnote': 'Add footnote',
+        'editFootnote': 'Edit footnote',
+        'removeFootnote': 'Remove footnote',
+        'footnoteText': 'Note',
+        'footnoteHint': 'Numbered automatically and listed at the end of the text',
+        'footnotePlaceholder': 'What the note says',
+        'footnotes': 'Footnotes',
+        'footnoteCount': '{count} footnote | {count} footnotes',
+        'footnoteGoTo': 'Show where it is referred to',
+        'footnoteBack': 'Back to the text',
+        'footnoteEmpty': 'Empty note',
+        'wordCount': '{count} word | {count} words',
+        'characterCount': '{count} character | {count} characters'
     },
     'messaging': {
         'messages': 'Messages',
@@ -5309,6 +5326,7 @@ export default {
             'exitFullscreen': 'Exit',
             'exitFullscreenHint': 'Exit fullscreen (Esc)',
             'focusMode': 'Focus mode',
+            'focusModeHint': 'Focus mode (Ctrl+Shift+F)',
             'comments': 'Comments',
             'saveVersion': 'Save Version',
             'history': 'History',
@@ -5319,6 +5337,22 @@ export default {
             'saveFailed': 'The sandbox could not be saved',
             'autoSaveFailed': 'Auto-save failed. Your latest changes may not be stored yet - please save a version manually.',
             'titleSaveFailed': 'The title could not be saved'
+        },
+        'focus': {
+            'session': 'Writing session',
+            'sessionWords': '{count} written this sitting',
+            'paused': 'paused',
+            'pausedHint': 'The clock stops after a minute without typing, and runs again as soon as you do',
+            'elapsedHint': 'Time spent writing in this sitting',
+            'pace': '{count} words a minute',
+            'target': 'Word target',
+            'targetProgress': '{done} of {target} words',
+            'targetWords': '{count} words',
+            'setTarget': 'Set a target',
+            'ownNumber': 'Own number',
+            'noTarget': 'No target',
+            'reached': 'Target reached',
+            'newSession': 'Start a new sitting'
         },
         'versions': {
             'history': 'History',
