@@ -18,6 +18,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Stevebauman\Purify\Facades\Purify;
 
 class WikiController extends Controller
 {
@@ -377,8 +378,15 @@ class WikiController extends Controller
 
         $parent_id = $this->resolveParentId($request);
 
-        // Sanitize content (strip potentially dangerous tags/attributes)
-        $content = strip_tags($validated['content'], '<p><br><strong><em><u><a><ul><ol><li><h1><h2><h3><h4><h5><h6><blockquote><code><pre><img><table><thead><tbody><tr><td><th>');
+        /*
+         * The same allow-list the forum, statuses and the sandbox are cleaned
+         * with. strip_tags() stood here, and it judged by tag name alone: it
+         * kept every attribute of a tag it allowed, so an onclick on a link
+         * went through, and it dropped a tag it had not been told about while
+         * keeping the text inside it — which is why a footnote came back from
+         * the database as a bare number with the note gone.
+         */
+        $content = Purify::config('sandbox')->clean($validated['content']);
 
         $page = auth()->user()->pages()->create([
             'title'        => $validated['title'],
@@ -460,7 +468,14 @@ class WikiController extends Controller
 
         $data = $model::where('id', $wiki->wikiable_id)->first();
 
-        $data->update($request->only($this->getUpdatableColumns($request->get('type'))));
+        $changes = $request->only($this->getUpdatableColumns($request->get('type')));
+
+        /* An edit went in raw; now it is held to the same allow-list as a new page */
+        if (array_key_exists('content', $changes)) {
+            $changes['content'] = Purify::config('sandbox')->clean((string) $changes['content']);
+        }
+
+        $data->update($changes);
 
         // Tell everyone watching the page, bar whoever just edited it, and
         // start the editor watching what they have worked on
